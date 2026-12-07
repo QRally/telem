@@ -1,34 +1,25 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Live Recce Logger Pro</title>
-  <meta name="description" content="Rally recce pacenote logger with live inter-corner distances, 6-is-fastest corner grading, interactive stage map, GPX and CSV export, Web Bluetooth remote support, and co-driver voice." />
-  <meta name="theme-color" content="#0c0d11" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <meta name="description" content="Professional rally recce pace note generator with 6-is-fastest pacenotes, corner angle and radius analysis, map view with blue flags, GPX and CSV export, Web Bluetooth clicker, and co-driver voice.">
+  <meta name="theme-color" content="#0d0d12">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
-      --bg: #0c0d11;
-      --surface: #13151c;
-      --card: #181b24;
-      --card-deep: #111319;
-      --border: rgba(255, 255, 255, 0.08);
-      --green: #10b981;
-      --green-bright: #34d399;
-      --red: #e11d48;
-      --red-soft: #fb7185;
-      --blue: #0284c7;
-      --blue-soft: #38bdf8;
-      --amber: #fcd34d;
-      --text: #f2f4f8;
-      --muted: #94a3b8;
-      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      --font-display: "Barlow Condensed", "Plus Jakarta Sans", sans-serif;
-      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --bg-color: #0b0b10;
+      --panel-bg: #14141e;
+      --panel-card: #1b1b28;
+      --accent-green: #00e676;
+      --accent-red: #ff1744;
+      --accent-blue: #29b6f6;
+      --accent-yellow: #ffd600;
+      --text-color: #f3f3f8;
+      --text-muted: #8e8ea6;
+      --border-color: #262638;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -37,682 +28,600 @@
       height: 100%;
       width: 100%;
       overflow: hidden;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font-sans);
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       user-select: none;
+      -webkit-user-select: none;
     }
 
-    body { display: flex; flex-direction: column; }
+    button, input { font-family: inherit; touch-action: manipulation; }
 
-    button, input { font-family: inherit; color: inherit; }
+    body {
+      display: flex;
+      flex-direction: column;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
 
     header {
-      height: 50px;
-      padding: 0 12px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
+      background: var(--panel-bg);
+      padding: 10px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 0.8rem;
       flex-shrink: 0;
     }
 
-    .brand {
-      font-family: var(--font-display);
-      font-size: 1.2rem;
-      font-weight: 800;
-      letter-spacing: 0.4px;
-      white-space: nowrap;
-      flex-shrink: 0;
+    .stats-group { display: flex; align-items: center; gap: 14px; }
+    .stat-box { display: flex; flex-direction: column; cursor: pointer; }
+    .stat-lbl {
+      font-size: 0.66rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
-    .brand-extra { display: none; }
-    @media (min-width: 380px) { .brand-extra { display: inline; } }
-
-    .header-center {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 0;
-      gap: 16px;
+    .stat-val {
+      font-size: 1.25rem;
+      font-weight: 900;
+      font-family: var(--font-mono);
+      color: var(--accent-green);
+      line-height: 1.1;
     }
+    .stat-val.acc { font-size: 0.95rem; color: var(--text-muted); }
+    .stat-val.acc.good { color: var(--accent-green); }
+    .stat-val.acc.warn { color: var(--accent-yellow); }
+    .stat-val.acc.bad { color: var(--accent-red); }
 
-    .seg-tabs {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      padding: 2px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      flex-shrink: 0;
-    }
-
-    .seg-btn {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      padding: 5px 8px;
-      border-radius: 6px;
-      font-size: 0.74rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .seg-btn.active { background: #202430; color: #fff; }
-    .seg-btn.map-active { background: #202430; color: #7dd3fc; }
-
-    .desktop-meta { display: none; align-items: center; gap: 16px; }
+    .header-controls { display: flex; align-items: center; gap: 6px; }
 
     .btn-top {
-      background: #202430;
-      color: var(--text);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      padding: 6px 10px;
-      border-radius: 8px;
+      background: #20202e;
+      color: #eee;
+      border: 1px solid #36364a;
+      padding: 9px 11px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      letter-spacing: 0.4px;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-top:hover { background: #2a2a3e; }
+    .btn-top.active {
+      background: rgba(0, 230, 118, 0.18);
+      color: var(--accent-green);
+      border-color: rgba(0, 230, 118, 0.45);
+    }
+    .btn-top.view-active {
+      background: rgba(41, 182, 246, 0.2);
+      color: var(--accent-blue);
+      border-color: rgba(41, 182, 246, 0.5);
+    }
+    .mode-badge {
+      background: #181824;
+      color: var(--accent-yellow);
+      border: 1px solid rgba(255, 214, 0, 0.35);
+      padding: 9px 10px;
+      border-radius: 6px;
       font-size: 0.74rem;
-      font-weight: 600;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      letter-spacing: 0.4px;
       cursor: pointer;
       white-space: nowrap;
-      flex-shrink: 0;
-      max-width: 110px;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
-    .btn-top.active {
-      background: rgba(16, 185, 129, 0.15);
-      color: #6ee7b7;
-      border-color: rgba(16, 185, 129, 0.35);
+    @media (max-width: 430px) {
+      header { padding: 8px 10px; gap: 6px; }
+      .stats-group { gap: 10px; }
+      .btn-top, .mode-badge { padding: 8px 8px; font-size: 0.7rem; }
     }
 
     main {
       flex: 1;
-      min-height: 0;
-      width: 100%;
-      max-width: 1440px;
-      margin: 0 auto;
-      padding: 10px 12px;
       display: flex;
       flex-direction: column;
+      padding: 10px;
       gap: 10px;
+      min-height: 0;
       overflow: hidden;
+      position: relative;
     }
 
-    .left-col, .right-col {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-height: 0;
-      flex: 1;
-    }
-    .hidden-pane { display: none; }
-
-    .telemetry-strip {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 8px 4px;
+    #action-btn {
+      height: 105px;
       flex-shrink: 0;
-    }
-    .tele-cell {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 2px 6px;
-      border-right: 1px solid var(--border);
-      background: none;
-      border-top: none;
-      border-bottom: none;
-      border-left: none;
-    }
-    .tele-cell:last-child { border-right: none; }
-    .tele-cell.clickable { cursor: pointer; }
-    .tele-lbl { font-size: 0.68rem; color: var(--muted); font-weight: 500; white-space: nowrap; }
-    .tele-val {
-      font-family: var(--font-mono);
-      font-size: 1.25rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      line-height: 1.2;
-      margin-top: 2px;
-    }
-    .tele-val.good { color: var(--green-bright); }
-    .tele-val.warn { color: var(--amber); }
-    .tele-val.bad { color: var(--red-soft); }
-    .tele-val.muted { color: var(--muted); }
-
-    .mobile-tools {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-    .stage-input {
-      min-width: 0;
-      flex: 1;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 0.78rem;
-      font-weight: 500;
-      outline: none;
-    }
-    .stage-input:focus { border-color: var(--green); }
-    .btn-mini {
-      min-height: 36px;
-      padding: 6px 10px;
-      border-radius: 10px;
-      font-size: 0.74rem;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .btn-mini.gpx { background: rgba(2, 132, 199, 0.2); border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
-    .btn-mini.csv { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.35); color: #6ee7b7; }
-    .btn-mini.clear { background: rgba(225, 29, 72, 0.16); border-color: rgba(251, 113, 133, 0.3); color: #fda4af; }
-    .btn-mini.voice-on { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.3); color: #6ee7b7; }
-
-    .action-btn {
-      order: 10;
-      min-height: 62px;
-      padding: 10px 14px;
       border: none;
       border-radius: 14px;
-      background: var(--green);
-      color: #052e16;
+      background: var(--accent-green);
+      color: #000;
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 2px;
-      flex-shrink: 0;
-      transition: transform 0.1s ease, background-color 0.15s ease;
+      gap: 4px;
+      transition: transform 0.1s ease, background-color 0.2s ease;
+      box-shadow: 0 6px 20px rgba(0, 230, 118, 0.25);
     }
-    .action-btn:active { transform: scale(0.99); }
-    .action-btn.recording {
-      background: var(--red);
+    #action-btn:active { transform: scale(0.985); }
+    #action-btn.recording {
+      background: var(--accent-red);
       color: #fff;
+      box-shadow: 0 6px 24px rgba(255, 23, 68, 0.4);
+      animation: pulse 1.3s infinite;
     }
-    .action-title {
-      font-family: var(--font-display);
-      font-size: 1.7rem;
-      font-weight: 800;
-      letter-spacing: 0.8px;
-      line-height: 1;
+    #btn-label {
+      font-size: 1.85rem;
+      font-weight: 900;
+      font-family: var(--font-mono);
+      letter-spacing: 1.5px;
     }
-    .action-sub {
-      font-size: 0.72rem;
+    #btn-subtext {
+      font-size: 0.78rem;
       font-weight: 600;
-      opacity: 0.92;
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      opacity: 0.95;
     }
 
-    .feed-card {
-      flex: 1;
-      min-height: 0;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(255, 23, 68, 0.7); }
+      70% { box-shadow: 0 0 0 16px rgba(255, 23, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 23, 68, 0); }
+    }
+
+    #feed-view-wrap {
       display: flex;
       flex-direction: column;
-      overflow: hidden;
-    }
-    .feed-head {
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-    .feed-summary {
-      font-size: 0.75rem;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .feed-summary strong { color: var(--text); }
-    .feed-summary .dist { font-family: var(--font-mono); color: var(--green-bright); }
-
-    .feed-list {
+      gap: 10px;
       flex: 1;
       min-height: 0;
-      overflow-y: auto;
+    }
+
+    .feed-container {
+      flex: 1;
+      background: var(--panel-bg);
+      border-radius: 12px;
       padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-    }
-
-    .live-link-banner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 9px 12px;
-      border-radius: 10px;
-      background: var(--card);
-      border: 1px dashed rgba(16, 185, 129, 0.35);
-      font-size: 0.75rem;
-      flex-shrink: 0;
-    }
-    .live-link-banner strong {
-      font-family: var(--font-mono);
-      color: var(--green-bright);
-      font-size: 0.85rem;
-    }
-
-    .link-connector {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 2px 6px;
-      font-size: 0.73rem;
-      flex-shrink: 0;
-    }
-    .link-line { flex: 1; height: 1px; background: var(--border); }
-    .link-text {
-      font-family: var(--font-mono);
-      font-weight: 600;
-      color: var(--amber);
-      white-space: nowrap;
-    }
-    .link-pair {
-      font-family: var(--font-sans);
-      font-weight: 400;
-      color: #64748b;
-    }
-
-    .note-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      min-height: 0;
       overflow: hidden;
-      flex-shrink: 0;
     }
-    .note-main {
-      width: 100%;
-      min-height: 54px;
-      padding: 10px 12px;
-      background: none;
-      border: none;
+
+    .feed-header {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      text-align: left;
-      cursor: pointer;
-    }
-    .note-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .dir-box {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      display: flex;
       align-items: center;
-      justify-content: center;
-      font-family: var(--font-display);
-      font-size: 1.1rem;
-      font-weight: 800;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
       flex-shrink: 0;
     }
-    .dir-box.R { background: rgba(225, 29, 72, 0.16); color: var(--red-soft); }
-    .dir-box.L { background: rgba(2, 132, 199, 0.16); color: var(--blue-soft); }
-
-    .note-call-row { display: flex; align-items: baseline; gap: 6px; }
-    .note-num { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); }
-    .note-call {
-      font-family: var(--font-display);
-      font-size: 1.5rem;
-      font-weight: 800;
-      line-height: 1;
-      letter-spacing: 0.3px;
+    .feed-stats {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent-green);
     }
-    .note-call.R { color: var(--red-soft); }
-    .note-call.L { color: var(--blue-soft); }
 
-    .note-meta {
-      margin-top: 3px;
-      font-size: 0.72rem;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-    }
-    .note-meta .link-hi { color: var(--amber); font-weight: 600; }
-
-    .note-right { text-align: right; flex-shrink: 0; }
-    .note-accum { font-family: var(--font-mono); font-size: 0.82rem; font-weight: 600; }
-    .note-edit-lbl { font-size: 0.68rem; color: #64748b; margin-top: 2px; }
-
-    .note-drawer {
-      padding: 8px 10px 10px;
-      background: var(--card-deep);
-      border-top: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
-    }
-    .drawer-btn {
-      min-height: 42px;
-      padding: 6px 8px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: #1d212c;
-      font-size: 0.74rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .drawer-btn.map { background: rgba(2, 132, 199, 0.2); border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
-    .drawer-btn.del { background: rgba(225, 29, 72, 0.16); border-color: rgba(251, 113, 133, 0.3); color: #fda4af; }
-
-    .map-wrap {
-      position: relative;
+    .feed-list {
       flex: 1;
-      min-height: 260px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      overflow: hidden;
-    }
-    #map-el { width: 100%; height: 100%; }
-    .map-controls {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      z-index: 450;
+      overflow-y: auto;
       display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
+      flex-direction: column;
+      gap: 7px;
+      padding-right: 4px;
+      min-height: 0;
     }
-    .map-btn {
-      min-height: 36px;
-      padding: 6px 10px;
-      border-radius: 8px;
-      background: rgba(19, 21, 28, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: var(--text);
-      font-size: 0.72rem;
-      font-weight: 600;
-      cursor: pointer;
+    .feed-empty {
+      text-align: center;
+      padding: 40px 16px;
+      color: #666;
+      font-size: 0.8rem;
     }
-    .map-btn.on { color: var(--amber); border-color: rgba(252, 211, 77, 0.4); }
 
-    .desktop-footer {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 14px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+    .feed-item {
+      background: var(--panel-card);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+      border-left-width: 5px;
+      font-family: var(--font-mono);
       flex-shrink: 0;
     }
+    .feed-item.R { border-left-color: #ff3b30; }
+    .feed-item.L { border-left-color: #007aff; }
 
-    @media (min-width: 1024px) {
-      header { height: 56px; padding: 0 24px; }
-      .seg-tabs, .mobile-tools, .mobile-map-btn { display: none !important; }
-      .desktop-meta, .desktop-footer { display: flex; }
-      main {
-        padding: 18px 20px;
-        display: grid;
-        grid-template-columns: 5fr 7fr;
-        gap: 18px;
-      }
-      .left-col, .right-col,
-      .left-col.hidden-pane, .right-col.hidden-pane { display: flex !important; }
-      .action-btn { order: 0; min-height: 92px; }
-      .note-drawer { grid-template-columns: repeat(4, 1fr); }
+    .feed-item-main {
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+    }
+    .feed-left { display: flex; align-items: center; gap: 8px; }
+    .feed-idx { font-size: 0.75rem; color: #666; font-weight: 700; }
+    .feed-call {
+      font-size: 1.45rem;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+    }
+    .feed-item.R .feed-call { color: #ff5252; }
+    .feed-item.L .feed-call { color: #448aff; }
+
+    .feed-meta {
+      font-size: 0.72rem;
+      color: #9999a8;
+      text-align: right;
+    }
+    .feed-dist { color: #eee; font-weight: 700; }
+
+    .edit-drawer {
+      display: grid;
+      background: #12121c;
+      padding: 8px;
+      border-top: 1px solid var(--border-color);
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .edit-btn {
+      background: #242434;
+      color: #eee;
+      border: 1px solid #3b3b50;
+      padding: 13px 5px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .edit-btn:hover { background: #303046; }
+    .edit-btn:disabled { opacity: 0.35; cursor: default; }
+    .edit-btn.map { background: #1976d2; color: #fff; }
+    .edit-btn.danger {
+      background: rgba(255, 23, 68, 0.2);
+      color: #ff5252;
+      border-color: rgba(255, 23, 68, 0.4);
+      grid-column: span 2;
     }
 
-    .recce-popup .leaflet-popup-content-wrapper {
-      background: #14161d;
-      color: #f2f4f8;
-      border: 1px solid #2a2f3d;
+    #map-view {
+      display: none;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
       border-radius: 12px;
-      padding: 0;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+      position: relative;
     }
-    .recce-popup .leaflet-popup-content { margin: 0; }
-    .recce-popup .leaflet-popup-tip { background: #14161d; }
+    #map-view.active { display: block; }
 
-    .toast {
+    #follow-btn {
+      display: none;
+      position: absolute;
+      right: 20px;
+      bottom: 22px;
+      z-index: 1000;
+      background: #ffffff;
+      color: #111827;
+      border: 2px solid rgba(0,0,0,0.25);
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.35);
+    }
+    #follow-btn.show { display: block; }
+    #follow-btn.on { background: var(--accent-blue); color: #00131c; }
+
+    .leaflet-popup-content-wrapper {
+      background: #ffffff !important;
+      color: #111827 !important;
+      border-radius: 14px !important;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.25) !important;
+      padding: 0 !important;
+      overflow: visible !important;
+    }
+    .leaflet-popup-content { margin: 0 !important; line-height: 1.4 !important; }
+    .leaflet-popup-tip { background: #ffffff !important; box-shadow: 0 6px 12px rgba(0,0,0,0.15) !important; }
+    .leaflet-popup-close-button { display: none !important; }
+    .popup-body { padding: 12px 14px; min-width: 210px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .popup-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2px; }
+    .popup-title { font-size: 1.35rem; font-weight: 800; color: #111827; }
+    .popup-close { background: none; border: none; font-size: 1.4rem; color: #9ca3af; cursor: pointer; padding: 0 4px; }
+    .popup-line { font-size: 0.95rem; font-weight: 500; color: #374151; margin-bottom: 6px; }
+    .popup-stats { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 8px; font-size: 0.78rem; font-weight: 600; color: #334155; display: flex; justify-content: space-between; gap: 10px; }
+
+    #toast {
       position: fixed;
       top: 56px;
       left: 50%;
       transform: translateX(-50%);
-      z-index: 1200;
-      background: #1a1e29;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      padding: 8px 14px;
-      border-radius: 10px;
-      font-size: 0.76rem;
-      font-weight: 500;
-      display: none;
-      max-width: 90vw;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      background: #1c1c2b;
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid #3b3b54;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+      z-index: 3000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      max-width: 92vw;
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
-    .toast.show { display: block; }
+    #toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #toast.show { opacity: 1; }
+    #toast.show.has-action { pointer-events: auto; }
+    .toast-action {
+      background: var(--accent-yellow);
+      color: #000;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-weight: 800;
+      font-size: 0.78rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
 
-    .modal-bg {
+    footer {
+      padding: 8px 12px;
+      background: var(--panel-bg);
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .btn-action {
+      background: #222232;
+      color: #fff;
+      border: 1px solid #38384c;
+      padding: 12px 14px;
+      border-radius: 7px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      transition: all 0.15s ease;
+    }
+    .btn-action:hover { background: #2e2e42; border-color: var(--accent-green); }
+    .btn-action.clear { color: #ff5252; border-color: #55222a; }
+    .btn-action.gpx { background: #1976d2; color: #fff; border-color: #2196f3; }
+    .btn-action.gpx:hover { background: #1565c0; }
+    .btn-action.export { background: var(--accent-green); color: #000; border-color: var(--accent-green); }
+    .btn-action.export:hover { background: #00c853; }
+
+    .modal-overlay {
       display: none;
       position: fixed;
       inset: 0;
-      z-index: 1100;
-      background: rgba(0, 0, 0, 0.75);
-      align-items: flex-end;
+      background: rgba(0,0,0,0.82);
+      z-index: 2000;
+      align-items: center;
       justify-content: center;
-      padding: 0;
+      padding: 14px;
+      backdrop-filter: blur(4px);
     }
-    .modal-bg.open { display: flex; }
-    @media (min-width: 640px) {
-      .modal-bg { align-items: center; padding: 16px; }
-    }
-    .modal-box {
+    .modal-overlay.open { display: flex; }
+    .modal-card {
+      background: #161622;
+      border: 1px solid #323246;
+      border-radius: 12px;
       width: 100%;
-      max-width: 480px;
-      background: #151821;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 20px 20px 0 0;
-      overflow: hidden;
-      max-height: 86vh;
+      max-width: 500px;
+      max-height: 88vh;
       display: flex;
       flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.7);
     }
-    @media (min-width: 640px) { .modal-box { border-radius: 16px; } }
-    .modal-head {
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--border);
+    .modal-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid #28283a;
       display: flex;
-      align-items: center;
       justify-content: space-between;
+      align-items: center;
       font-weight: 700;
+      font-size: 0.9rem;
     }
+    .modal-x { background: none; border: none; color: #aaa; font-size: 1.6rem; cursor: pointer; padding: 0 6px; }
     .modal-body {
-      padding: 16px;
+      padding: 14px;
       overflow-y: auto;
+      font-size: 0.8rem;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      font-size: 0.8rem;
     }
-    .modal-card {
-      background: #1b1f2a;
-      border: 1px solid var(--border);
-      border-radius: 12px;
+    .btn-modal {
+      width: 100%;
       padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .modal-cta {
-      min-height: 42px;
-      border: none;
-      border-radius: 10px;
+      border-radius: 7px;
+      border: 1px solid #444;
+      background: #222232;
+      color: #fff;
       font-weight: 700;
-      font-size: 0.76rem;
+      font-size: 0.8rem;
       cursor: pointer;
-      padding: 8px 12px;
     }
+    .btn-modal.ble { background: #1976d2; color: #fff; border-color: #2196f3; }
+    .btn-modal.keeper { background: #00e676; color: #000; border-color: #00e676; }
     .log-box {
-      height: 110px;
-      overflow-y: auto;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
+      background: #09090e;
+      border: 1px solid #242432;
+      border-radius: 7px;
+      padding: 8px;
       font-family: var(--font-mono);
       font-size: 0.7rem;
-      color: var(--muted);
+      height: 120px;
+      overflow-y: auto;
+      color: #aaa;
+      user-select: text;
+      -webkit-user-select: text;
     }
+    .info-card { background: #1b1b28; border: 1px solid #2b2b40; border-radius: 8px; padding: 10px; }
+    .info-card p { color: #aaa; font-size: 0.75rem; line-height: 1.4; margin-top: 4px; }
+
+    .settings-grid { display: grid; grid-template-columns: 1fr 92px; gap: 8px 10px; align-items: center; }
+    .settings-grid label { color: #bbb; font-size: 0.76rem; }
+    .settings-grid input[type="number"] {
+      width: 100%;
+      background: #0d0d16;
+      color: #fff;
+      border: 1px solid #3a3a52;
+      border-radius: 6px;
+      padding: 9px 8px;
+      font-size: 0.9rem;
+      font-family: var(--font-mono);
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .check-row { display: flex; align-items: center; gap: 8px; color: #ccc; font-size: 0.82rem; }
+    .check-row input { width: 20px; height: 20px; }
   </style>
 </head>
 <body>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <header>
-    <div class="brand">Recce<span class="brand-extra"> Logger</span></div>
-
-    <div class="header-center">
-      <div class="seg-tabs" role="tablist" aria-label="Mobile view switcher">
-        <button id="tab-notes" class="seg-btn active" type="button">Notes (0)</button>
-        <button id="tab-map" class="seg-btn" type="button">Map</button>
+    <div class="stats-group">
+      <div class="stat-box" id="speed-toggle" title="Tap to toggle MPH / KMH">
+        <span class="stat-lbl" id="speed-unit-lbl">SPEED (MPH)</span>
+        <div class="stat-val" id="speed-val">0</div>
       </div>
-
-      <div class="desktop-meta">
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.76rem;color:#94a3b8;">
-          <span>Stage</span>
-          <input id="stage-name-desktop" class="stage-input" style="width:140px;padding:6px 10px;" type="text" maxlength="40" value="Stage 1" />
-        </label>
-        <button id="voice-toggle-desktop" class="seg-btn" type="button" style="color:#34d399;">Voice On</button>
-        <span style="font-size:0.75rem;color:#94a3b8;white-space:nowrap;">6 fastest · 1 slowest</span>
+      <div class="stat-box">
+        <span class="stat-lbl">GPS ACC</span>
+        <div class="stat-val acc" id="acc-val">--</div>
       </div>
     </div>
 
-    <button id="bt-open-btn" class="btn-top" type="button">Remote</button>
+    <div class="header-controls">
+      <button class="btn-top" id="view-toggle-btn" aria-label="Toggle map view">🗺️ MAP</button>
+      <div class="mode-badge" id="mode-badge" role="button" tabindex="0" title="6 is fastest (flat out), 1 is slowest. Tap for calibration.">6 = FASTEST ⚙</div>
+      <button class="btn-top" id="bt-modal-btn" aria-label="Bluetooth and remote settings">⚡ BT</button>
+    </div>
   </header>
 
   <main>
-    <div id="left-col" class="left-col">
-      <div class="telemetry-strip">
-        <button id="speed-toggle" class="tele-cell clickable" type="button" title="Tap to toggle MPH / KMH">
-          <span id="speed-lbl" class="tele-lbl">Speed (MPH)</span>
-          <span id="speed-val" class="tele-val good">0</span>
-        </button>
-        <div class="tele-cell">
-          <span id="acc-lbl" class="tele-lbl">GPS (Searching)</span>
-          <span id="acc-val" class="tele-val muted">--</span>
+    <button id="action-btn">
+      <span id="btn-label">START CORNER</span>
+      <p id="btn-subtext">Click Bluetooth remote or tap screen at turn-in</p>
+    </button>
+
+    <div id="feed-view-wrap">
+      <div class="feed-container">
+        <div class="feed-header">
+          <span>Captured Pace Notes</span>
+          <span class="feed-stats" id="feed-stats">0 corners | 0m</span>
         </div>
-        <div class="tele-cell">
-          <span id="link-lbl" class="tele-lbl">Stage dist</span>
-          <span id="link-val" class="tele-val warn">0m</span>
-        </div>
-      </div>
-
-      <div id="gps-alert" style="display:none;padding:9px 12px;border-radius:10px;background:rgba(225,29,72,0.12);border:1px solid rgba(251,113,133,0.3);font-size:0.75rem;color:#fecdd3;"></div>
-
-      <div class="mobile-tools">
-        <input id="stage-name-mobile" class="stage-input" type="text" maxlength="40" value="Stage 1" aria-label="Stage name" />
-        <button id="voice-toggle-mobile" class="btn-mini voice-on" type="button">Voice</button>
-        <button id="gpx-btn-mobile" class="btn-mini gpx" type="button">GPX</button>
-        <button id="csv-btn-mobile" class="btn-mini csv" type="button">CSV</button>
-        <button id="clear-btn-mobile" class="btn-mini clear" type="button">Clear</button>
-      </div>
-
-      <button id="action-btn" class="action-btn" type="button">
-        <span id="action-title" class="action-title">START CORNER</span>
-        <span id="action-sub" class="action-sub">Press Bluetooth remote or tap at turn-in</span>
-      </button>
-
-      <section class="feed-card" aria-label="Captured pace notes">
-        <div class="feed-head">
-          <div id="feed-summary" class="feed-summary">
-            <strong>0 corners</strong> · <span class="dist">0m</span>
-          </div>
-          <div class="seg-tabs">
-            <button id="order-stage" class="seg-btn active" type="button">Stage order</button>
-            <button id="order-latest" class="seg-btn" type="button">Newest first</button>
-          </div>
-        </div>
-        <div id="feed-list" class="feed-list"></div>
-      </section>
-    </div>
-
-    <div id="right-col" class="right-col hidden-pane">
-      <div class="map-wrap">
-        <div id="map-el"></div>
-        <div class="map-controls">
-          <button id="toggle-links-map" class="map-btn on" type="button">Link distances</button>
-          <button id="fit-stage-btn" class="map-btn" type="button">Fit stage</button>
-          <button id="center-gps-btn" class="map-btn" type="button" style="display:none;color:#34d399;border-color:rgba(16,185,129,0.4);">GPS</button>
-        </div>
-      </div>
-
-      <button id="action-btn-map" class="action-btn mobile-map-btn" type="button">
-        <span id="action-title-map" class="action-title">START CORNER</span>
-        <span id="action-sub-map" class="action-sub">Press Bluetooth remote or tap at turn-in</span>
-      </button>
-
-      <div class="desktop-footer">
-        <button id="clear-btn-desktop" class="btn-mini clear" type="button">Clear Stage</button>
-        <div style="display:flex;gap:10px;">
-          <button id="gpx-btn-desktop" class="btn-mini gpx" type="button">Export GPX</button>
-          <button id="csv-btn-desktop" class="btn-mini csv" type="button">Export CSV</button>
-        </div>
+        <div class="feed-list" id="feed-list"></div>
       </div>
     </div>
+
+    <div id="map-view"></div>
+    <button id="follow-btn" aria-label="Follow my position on the map">◎ FOLLOW</button>
   </main>
 
-  <div id="bt-modal" class="modal-bg" role="dialog" aria-modal="true">
-    <div class="modal-box">
-      <div class="modal-head">
-        <span>Bluetooth &amp; Remote Triggers</span>
-        <button id="bt-close-btn" type="button" style="background:none;border:none;font-size:1.4rem;color:#94a3b8;cursor:pointer;">&times;</button>
+  <footer>
+    <button class="btn-action clear" id="clear-btn" title="Clear stage (can be undone for a few seconds)">CLEAR STAGE</button>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-action gpx" id="export-gpx-btn">EXPORT GPX</button>
+      <button class="btn-action export" id="export-csv-btn">EXPORT CSV</button>
+    </div>
+  </footer>
+
+  <!-- BLUETOOTH & REMOTE MODAL -->
+  <div class="modal-overlay" id="bt-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <span>Bluetooth &amp; Remote Settings</span>
+        <button class="modal-x" id="close-bt-modal-btn" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <div class="modal-card">
-          <strong style="color:#34d399;">Camera Shutter &amp; Media Clickers</strong>
-          <p style="color:#cbd5e1;font-size:0.75rem;line-height:1.4;">
-            Pair your clicker in phone OS Bluetooth settings. Space, Enter, R, and Media keys trigger automatically; enable the keeper below to retain focus on Android.
+        <div class="info-card">
+          <strong style="color:var(--accent-green); font-size:0.82rem;">Standard Camera Buttons / Media Clickers:</strong>
+          <p>
+            1. Pair your clicker directly in phone <strong>OS Bluetooth Settings</strong>.<br>
+            2. Tap button below to activate the background audio keeper (preserves clicker response if phone sleeps).
           </p>
-          <button id="keeper-btn" class="modal-cta" style="background:#10b981;color:#052e16;" type="button">Enable Mobile Remote Keeper</button>
+          <button class="btn-modal keeper" id="toggle-keeper-btn" style="margin-top:8px;">Enable Mobile Remote Keeper</button>
         </div>
 
-        <div class="modal-card">
-          <strong style="color:#38bdf8;">Custom Web Bluetooth GATT</strong>
-          <p style="color:#cbd5e1;font-size:0.75rem;line-height:1.4;">
-            For ESP32, micro:bit, or Nordic UART triggers (Chrome/Edge over HTTPS).
-          </p>
-          <button id="ble-btn" class="modal-cta" style="background:#0ea5e9;color:#082f49;" type="button">Pair Custom BLE Device</button>
+        <div class="info-card">
+          <strong style="color:var(--accent-blue); font-size:0.82rem;">Custom Microcontroller / BLE GATT Buttons:</strong>
+          <p>For custom micro:bit, ESP32, Nordic UART, or Flic custom GATT buttons. Battery and device-info characteristics are ignored automatically.</p>
+          <button class="btn-modal ble" id="scan-ble-btn" style="margin-top:8px;">Pair Custom Web Bluetooth Device</button>
         </div>
 
-        <div style="font-size:0.72rem;color:#94a3b8;">Remote Event Monitor</div>
-        <div id="log-box" class="log-box">Listening for Space, Enter, R, Media keys, or BLE...</div>
+        <div style="font-size:0.72rem; color:#888;">Live Remote Event Monitor:</div>
+        <div class="log-box" id="log-box">Listening for Space, Enter, Media, Volume, BLE...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CALIBRATION MODAL -->
+  <div class="modal-overlay" id="settings-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <span>Pace Note Calibration</span>
+        <button class="modal-x" id="close-settings-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="color:#999; font-size:0.74rem; line-height:1.4;">
+          Radii are the largest corner radius (metres) that still earns each grade. Grade 6 is everything wider than Grade 5. Tune these to your driver.
+        </div>
+        <div class="settings-grid" id="settings-grid"></div>
+        <label class="check-row"><input type="checkbox" id="set-voice"> Voice calls (co-driver reads each note)</label>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-modal keeper" id="save-settings-btn">Save</button>
+          <button class="btn-modal" id="reset-settings-btn">Reset defaults</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESUME MODAL -->
+  <div class="modal-overlay" id="resume-modal">
+    <div class="modal-card">
+      <div class="modal-header"><span>Resume previous stage?</span></div>
+      <div class="modal-body">
+        <div id="resume-summary" style="color:#ccc; line-height:1.5;"></div>
+        <button class="btn-modal keeper" id="resume-yes-btn">Resume stage</button>
+        <button class="btn-modal" id="resume-no-btn" style="color:#ff5252; border-color:#55222a;">Discard &amp; start fresh</button>
       </div>
     </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const STORAGE_KEY = 'recce_logger_pro_v2_stage';
-    const CALIBRATION = {
+  (function () {
+    'use strict';
+
+    // @@PURE-START  (geometry + pace note maths, no DOM access)
+    // EASYWRITE PACENOTE CALIBRATION (6 IS FASTEST, 1 IS SLOWEST)
+    const DEFAULT_CAL = {
       hairpinRadiusMax: 20,
       hairpinAngleMin: 100,
       grade1RadiusMax: 28,
@@ -722,889 +631,1588 @@
       grade5RadiusMax: 260,
       chordStepMeters: 4,
       tightenRatioThreshold: 0.65,
-      opensRatioThreshold: 1.5
+      opensRatioThreshold: 1.5,
+      maxAccuracy: 25,
+      speechRate: 1.2,
+      voiceEnabled: true
     };
+    const calibration = Object.assign({}, DEFAULT_CAL);
 
-    let stageName = 'Stage 1';
-    let notes = [];
-    let trackPoints = [];
-    let totalStageDistance = 0;
-    let distanceSinceLastCorner = 0;
-    let speedUnit = 'mph';
-    let voiceEnabled = true;
-    let feedOrder = 'stage';
-    let mobileTab = 'feed';
-    let expandedId = null;
-
-    let isRecordingCorner = false;
-    let currentCornerPoints = [];
-    let cornerStartTrackIdx = null;
-    let entryHeadingSnapshot = null;
-    let lastKnownHeading = null;
-    let rollingBuffer = [];
-    let livePosition = null;
-    let livePreview = null;
-
-    let audioCtx = null;
-    let speakTimer = null;
-    let toastTimer = null;
-    let clearTimer = null;
-    let confirmClear = false;
-    let wakeLock = null;
-    let silentAudio = null;
-    let keeperActive = false;
-    let bleDevice = null;
-    let lastTriggerTime = 0;
-    let lastPersistTime = 0;
-
-    let map = null;
-    let trackPolyline = null;
-    let markersLayer = null;
-    let linkLabelsLayer = null;
-    let liveMarker = null;
-    let markersById = {};
-    let showLinkLabels = true;
-    let hasAutoCentered = false;
-
-    const $ = (id) => document.getElementById(id);
-
-    function escapeHtml(s) {
-      return String(s == null ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
-
-    function escapeXml(s) {
-      return String(s == null ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-    }
-
-    function showToast(msg) {
-      const el = $('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { el.classList.remove('show'); toastTimer = null; }, 2800);
-    }
-
-    function addLog(msg) {
-      const box = $('log-box');
-      const div = document.createElement('div');
-      div.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
-      box.insertBefore(div, box.firstChild);
-      while (box.children.length > 40) box.removeChild(box.lastChild);
-    }
+    const TO_RAD = Math.PI / 180;
+    const FIT_SPAN_M = 16;    // minimum arc length covered by each circle-fit window
+    const SUBSAMPLE_M = 8;    // spacing of the chord headings used for total deflection
+    const MODIFIERS = ['', 'LONG', 'VERY LONG', 'TIGHTENS', 'OPENS'];
 
     function haversine(p1, p2) {
-      const R = 6371000, rad = Math.PI / 180;
-      const dLat = (p2.lat - p1.lat) * rad, dLon = (p2.lon - p1.lon) * rad;
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(p1.lat * rad) * Math.cos(p2.lat * rad) * Math.sin(dLon / 2) ** 2;
+      const R = 6371000;
+      const dLat = (p2.lat - p1.lat) * TO_RAD;
+      const dLon = (p2.lon - p1.lon) * TO_RAD;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(p1.lat * TO_RAD) * Math.cos(p2.lat * TO_RAD) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     function calculateBearing(p1, p2) {
-      const rad = Math.PI / 180;
-      const lat1 = p1.lat * rad, lat2 = p2.lat * rad, dLon = (p2.lon - p1.lon) * rad;
+      const lat1 = p1.lat * TO_RAD, lat2 = p2.lat * TO_RAD;
+      const dLon = (p2.lon - p1.lon) * TO_RAD;
       const y = Math.sin(dLon) * Math.cos(lat2);
       const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+      return (Math.atan2(y, x) / TO_RAD + 360) % 360;
     }
 
-    function projectToMeters(pts) {
-      const R = 6371000, rad = Math.PI / 180, lat0 = pts[0].lat * rad;
-      return pts.map((p) => ({
-        x: (p.lon - pts[0].lon) * rad * R * Math.cos(lat0),
-        y: (p.lat - pts[0].lat) * rad * R
+    function wrap180(d) {
+      d = d % 360;
+      if (d > 180) d -= 360;
+      if (d < -180) d += 360;
+      return d;
+    }
+
+    function projectToMeters(points) {
+      const R = 6371000;
+      const origin = points[0];
+      const lat0 = origin.lat * TO_RAD;
+      return points.map(p => ({
+        x: (p.lon - origin.lon) * TO_RAD * R * Math.cos(lat0),
+        y: (p.lat - origin.lat) * TO_RAD * R
       }));
     }
 
-    function smoothMetricPath(pts) {
-      if (pts.length < 3) return pts;
-      return pts.map((pt, i) => (i === 0 || i === pts.length - 1) ? pt : {
-        x: 0.25 * pts[i - 1].x + 0.5 * pt.x + 0.25 * pts[i + 1].x,
-        y: 0.25 * pts[i - 1].y + 0.5 * pt.y + 0.25 * pts[i + 1].y
-      });
+    // Moving average that keeps both end points fixed (so the corner is not shortened)
+    function smoothPath(points, windowSize) {
+      if (points.length <= windowSize) return points;
+      const half = Math.floor(windowSize / 2);
+      const out = [points[0]];
+      for (let i = 1; i < points.length - 1; i++) {
+        const h = Math.min(half, i, points.length - 1 - i);
+        let sx = 0, sy = 0, c = 0;
+        for (let j = i - h; j <= i + h; j++) { sx += points[j].x; sy += points[j].y; c++; }
+        out.push({ x: sx / c, y: sy / c });
+      }
+      out.push(points[points.length - 1]);
+      return out;
     }
 
-    function harmonicMean(vals) {
-      if (!vals.length) return 180;
-      let s = 0;
-      for (const v of vals) s += 1 / Math.max(v, 1);
-      return Math.round(vals.length / s);
+    // Window of neighbouring points around i that spans at least spanMin metres of path (and >= 3 points)
+    function windowBounds(cum, i, spanMin) {
+      const n = cum.length;
+      let lo = i, hi = i;
+      for (;;) {
+        if (hi - lo >= 2 && cum[hi] - cum[lo] >= spanMin) break;
+        const canLo = lo > 0, canHi = hi < n - 1;
+        if (!canLo && !canHi) break;
+        if (canLo && (!canHi || (cum[i] - cum[lo]) <= (cum[hi] - cum[i]))) lo--; else hi++;
+      }
+      return [lo, hi];
     }
 
-    function formatNoteText(dir, shape, grade, mod) {
-      let base = dir + grade;
-      if (shape === 'hairpin') base = 'H' + dir;
-      else if (shape === 'square') base = 'SQUARE ' + dir;
-      return mod ? base + ' ' + mod : base;
+    // Least-squares circle fit (Kasa). Returns null for (near) straight lines.
+    function fitCircle(pts) {
+      const n = pts.length;
+      if (n < 3) return null;
+      let mx = 0, my = 0;
+      for (const p of pts) { mx += p.x; my += p.y; }
+      mx /= n; my /= n;
+      let Suu = 0, Suv = 0, Svv = 0, Suuu = 0, Svvv = 0, Suvv = 0, Svuu = 0;
+      for (const p of pts) {
+        const u = p.x - mx, v = p.y - my;
+        Suu += u * u; Suv += u * v; Svv += v * v;
+        Suuu += u * u * u; Svvv += v * v * v; Suvv += u * v * v; Svuu += v * u * u;
+      }
+      const det = Suu * Svv - Suv * Suv;
+      if (Math.abs(det) <= 1e-9 * Math.max(1, Suu * Svv)) return null;
+      const b1 = 0.5 * (Suuu + Suvv);
+      const b2 = 0.5 * (Svvv + Svuu);
+      const uc = (b1 * Svv - b2 * Suv) / det;
+      const vc = (Suu * b2 - Suv * b1) / det;
+      const r2 = uc * uc + vc * vc + (Suu + Svv) / n;
+      if (!(r2 > 0)) return null;
+      return { r: Math.sqrt(r2) };
     }
 
-    function formatSpokenText(dir, shape, grade, mod) {
-      const w = dir === 'R' ? 'Right' : 'Left';
-      let base = w + ' ' + grade;
-      if (shape === 'hairpin') base = 'Hairpin ' + w;
-      else if (shape === 'square') base = 'Square ' + w;
-      return mod ? base + ' ' + mod.toLowerCase() : base;
+    function gradeFromRadius(r) {
+      if (r <= calibration.grade1RadiusMax) return 1;
+      if (r <= calibration.grade2RadiusMax) return 2;
+      if (r <= calibration.grade3RadiusMax) return 3;
+      if (r <= calibration.grade4RadiusMax) return 4;
+      if (r <= calibration.grade5RadiusMax) return 5;
+      return 6;
     }
 
-    function formatDist(m) {
-      return m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.round(m) + 'm';
-    }
-
-    function computeTrackDistance(fromIdx, toIdx, fbA, fbB) {
-      if (fromIdx != null && toIdx != null && fromIdx >= 0 && toIdx > fromIdx && toIdx < trackPoints.length) {
-        let d = 0;
-        for (let i = fromIdx + 1; i <= toIdx; i++) d += haversine(trackPoints[i - 1], trackPoints[i]);
-        return Math.round(d);
-      }
-      return Math.round(haversine(fbA, fbB));
-    }
-
-    function recalculateDistances() {
-      let running = 0;
-      for (let i = 0; i < notes.length; i++) {
-        let link = 0;
-        if (i > 0) {
-          const prev = notes[i - 1], curr = notes[i];
-          const pExit = prev.coords[prev.coords.length - 1];
-          const cEntry = curr.coords[0];
-          if (pExit && cEntry) link = computeTrackDistance(prev.trackEndIndex, curr.trackStartIndex, pExit, cEntry);
-          running += link;
-        }
-        running += notes[i].segmentLen;
-        notes[i].distanceFromPrev = link;
-        notes[i].accumDist = Math.round(running);
-      }
-      totalStageDistance = Math.round(running);
-    }
-
-    function evaluateCorner(rawPoints, entrySnap) {
-      if (rawPoints.length < 2) {
-        return { dir: 'R', shape: 'grade', grade: 6, modifier: '', text: 'R6', spoken: 'Right 6', segmentLen: 20, radiusMeters: 300, deflectionDeg: 10 };
-      }
-      if (rawPoints.length === 2) {
-        const [p1, p2] = rawPoints;
-        const dist = Math.max(5, Math.round(haversine(p1, p2)));
-        const exitB = calculateBearing(p1, p2);
-        const entryB = entrySnap != null ? entrySnap : exitB;
-        let defl = (exitB - entryB) % 360;
-        if (defl > 180) defl -= 360;
-        if (defl < -180) defl += 360;
-        const absDefl = Math.round(Math.abs(defl));
-        const dir = defl >= 0 ? 'R' : 'L';
-        let grade = 6;
-        if (absDefl >= 95) grade = 1;
-        else if (absDefl >= 70) grade = 2;
-        else if (absDefl >= 45) grade = 3;
-        else if (absDefl >= 28) grade = 4;
-        else if (absDefl >= 14) grade = 5;
-        let shape = 'grade';
-        if (absDefl >= CALIBRATION.hairpinAngleMin) { shape = 'hairpin'; grade = 1; }
-        else if (absDefl >= 75) { shape = 'square'; grade = 1; }
-        return {
-          dir, shape, grade, modifier: '',
-          text: formatNoteText(dir, shape, grade, ''),
-          spoken: formatSpokenText(dir, shape, grade, ''),
-          segmentLen: dist,
-          radiusMeters: Math.round(dist / Math.max(0.15, absDefl * Math.PI / 180)),
-          deflectionDeg: absDefl
-        };
-      }
-
-      const filtered = [rawPoints[0]];
-      for (let i = 1; i < rawPoints.length; i++) {
-        if (haversine(filtered[filtered.length - 1], rawPoints[i]) >= CALIBRATION.chordStepMeters * 0.7) filtered.push(rawPoints[i]);
-      }
-      const lastPt = rawPoints[rawPoints.length - 1];
-      if (haversine(filtered[filtered.length - 1], lastPt) > 1.2) filtered.push(lastPt);
-
-      const pts = filtered.length >= 3 ? filtered : rawPoints;
-      const metric = smoothMetricPath(projectToMeters(pts));
-      let totalDefl = 0, leftScore = 0, rightScore = 0;
-      const radii = [];
-
-      for (let i = 1; i < metric.length - 1; i++) {
-        const p1 = metric[i - 1], p2 = metric[i], p3 = metric[i + 1];
-        const v1x = p2.x - p1.x, v1y = p2.y - p1.y, v2x = p3.x - p2.x, v2y = p3.y - p2.y;
-        const a = Math.hypot(v1x, v1y), b = Math.hypot(v2x, v2y), c = Math.hypot(p3.x - p1.x, p3.y - p1.y);
-        if (a > 0.5 && b > 0.5) {
-          let d = (Math.atan2(v2x, v2y) - Math.atan2(v1x, v1y)) * 180 / Math.PI;
-          if (d > 180) d -= 360;
-          if (d < -180) d += 360;
-          totalDefl += d;
-        }
-        const cross = v1x * (p3.y - p1.y) - v1y * (p3.x - p1.x);
-        const area = Math.abs(cross) / 2;
-        if (cross > 0) leftScore += Math.abs(cross);
-        if (cross < 0) rightScore += Math.abs(cross);
-        if (area > 0.06 && a > 1.2 && b > 1.2 && c > 2.0) {
-          const r = (a * b * c) / (4 * area);
-          if (r >= 4 && r <= 700 && !isNaN(r)) radii.push(r);
-        }
-      }
-
-      const mLen = metric.length;
-      const eV = { x: metric[Math.min(2, mLen - 1)].x - metric[0].x, y: metric[Math.min(2, mLen - 1)].y - metric[0].y };
-      const xV = { x: metric[mLen - 1].x - metric[Math.max(0, mLen - 3)].x, y: metric[mLen - 1].y - metric[Math.max(0, mLen - 3)].y };
-      let netDefl = (Math.atan2(xV.x, xV.y) - Math.atan2(eV.x, eV.y)) * 180 / Math.PI;
-      if (netDefl > 180) netDefl -= 360;
-      if (netDefl < -180) netDefl += 360;
-
-      let totalMeters = 0;
-      for (let i = 1; i < pts.length; i++) totalMeters += haversine(pts[i - 1], pts[i]);
-      const absDefl = Math.round(Math.max(Math.abs(totalDefl), Math.abs(netDefl)));
-
-      let dir = 'R';
-      if (Math.abs(totalDefl) >= 4) dir = totalDefl > 0 ? 'R' : 'L';
-      else if (Math.abs(netDefl) >= 4) dir = netDefl > 0 ? 'R' : 'L';
-      else dir = rightScore >= leftScore ? 'R' : 'L';
-
-      let apexR = 180, entryR = 180, exitR = 180;
-      if (radii.length > 0) {
-        const sorted = [...radii].sort((a, b) => a - b);
-        apexR = harmonicMean(sorted.slice(0, Math.min(3, sorted.length)));
-        const sl = Math.max(1, Math.floor(radii.length / 3));
-        entryR = harmonicMean(radii.slice(0, sl));
-        exitR = harmonicMean(radii.slice(radii.length - sl));
-      }
-
-      const isHairpin = absDefl >= CALIBRATION.hairpinAngleMin && apexR <= CALIBRATION.hairpinRadiusMax;
-      const isSquare = !isHairpin && absDefl >= 75 && absDefl <= 110 && apexR <= CALIBRATION.grade1RadiusMax * 1.2;
-
-      let grade = 6;
-      if (apexR <= CALIBRATION.grade1RadiusMax) grade = 1;
-      else if (apexR <= CALIBRATION.grade2RadiusMax) grade = 2;
-      else if (apexR <= CALIBRATION.grade3RadiusMax) grade = 3;
-      else if (apexR <= CALIBRATION.grade4RadiusMax) grade = 4;
-      else if (apexR <= CALIBRATION.grade5RadiusMax) grade = 5;
-      if (absDefl > 85 && grade > 2 && !isHairpin && !isSquare) grade = Math.max(1, grade - 1);
+    // Turns raw measurements into a structured pace note (kind / grade / modifier)
+    function classify(m) {
+      const cal = calibration;
+      const isHairpin = m.absDefl >= cal.hairpinAngleMin && m.apexR <= cal.hairpinRadiusMax;
+      const isSquare = !isHairpin && m.absDefl >= 75 && m.absDefl <= 110 && m.apexR <= cal.grade1RadiusMax * 1.2;
+      let grade = gradeFromRadius(m.apexR);
+      if (m.absDefl > 85 && grade > 2 && !isHairpin && !isSquare) grade = Math.max(1, grade - 1);
 
       let modifier = '';
-      if (radii.length >= 3 && entryR > 0 && exitR > 0) {
-        const ratio = exitR / entryR;
-        if (ratio <= CALIBRATION.tightenRatioThreshold && exitR <= CALIBRATION.grade3RadiusMax) modifier = 'TIGHTENS';
-        else if (ratio >= CALIBRATION.opensRatioThreshold && entryR <= CALIBRATION.grade3RadiusMax) modifier = 'OPENS';
+      if (m.absDefl >= 40 && m.totalMeters >= 30 && m.entryR > 0 && m.exitR > 0) {
+        const ratio = m.exitR / m.entryR;
+        if (ratio <= cal.tightenRatioThreshold && m.exitR <= cal.grade3RadiusMax) modifier = 'TIGHTENS';
+        else if (ratio >= cal.opensRatioThreshold && m.entryR <= cal.grade3RadiusMax) modifier = 'OPENS';
       }
-      if (!modifier && totalMeters > 55 && (totalMeters / Math.max(apexR, 15) > 1.15 || absDefl > 80)) {
-        modifier = totalMeters > 105 ? 'VERY LONG' : 'LONG';
+      const arcRatio = m.totalMeters / Math.max(m.apexR, 15);
+      if (!modifier && m.totalMeters > 55 && (arcRatio > 1.15 || m.absDefl > 80)) {
+        modifier = m.totalMeters > 105 ? 'VERY LONG' : 'LONG';
       }
 
-      let shape = 'grade';
-      if (isHairpin) { shape = 'hairpin'; grade = 1; }
-      else if (isSquare) { shape = 'square'; grade = 1; }
-
+      const kind = isHairpin ? 'hairpin' : isSquare ? 'square' : 'normal';
+      if (kind !== 'normal') grade = 1;
       return {
-        dir, shape, grade, modifier,
-        text: formatNoteText(dir, shape, grade, modifier),
-        spoken: formatSpokenText(dir, shape, grade, modifier),
-        segmentLen: Math.round(totalMeters),
-        radiusMeters: apexR,
-        deflectionDeg: absDefl
+        dir: m.dir,
+        grade,
+        kind,
+        modifier,
+        segmentLen: Math.round(m.totalMeters),
+        radiusMeters: Math.round(m.apexR),
+        deflectionDeg: Math.round(m.absDefl),
+        est: !!m.est
       };
     }
 
-    function saveStage() {
-      try {
-        const capped = trackPoints.length > 12000 ? trackPoints.slice(-12000) : trackPoints;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ stageName, notes, trackPoints: capped, speedUnit, voiceEnabled, feedOrder }));
-      } catch (e) {}
+    // Single source of truth for how a note is written and spoken
+    function formatNote(n) {
+      const dirWord = n.dir === 'R' ? 'Right' : 'Left';
+      let text, spoken;
+      if (n.kind === 'hairpin') { text = 'H' + n.dir; spoken = 'Hairpin ' + dirWord; }
+      else if (n.kind === 'square') { text = 'SQUARE ' + n.dir; spoken = 'Square ' + dirWord; }
+      else { text = n.dir + n.grade; spoken = dirWord + ' ' + n.grade; }
+      if (n.modifier) { text += ' ' + n.modifier; spoken += ' ' + n.modifier.toLowerCase(); }
+      return { text, spoken };
     }
 
-    function loadStage() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const p = JSON.parse(raw);
-        if (p.stageName) stageName = p.stageName;
-        if (Array.isArray(p.notes)) notes = p.notes;
-        if (Array.isArray(p.trackPoints)) trackPoints = p.trackPoints;
-        if (p.speedUnit === 'kmh') speedUnit = 'kmh';
-        if (typeof p.voiceEnabled === 'boolean') voiceEnabled = p.voiceEnabled;
-        if (p.feedOrder === 'latest') feedOrder = 'latest';
-        recalculateDistances();
-      } catch (e) {}
+    // Severity ladder: hairpin < square < 1 < 2 ... < 6. delta -1 = tighter, +1 = faster.
+    function stepNote(n, delta) {
+      let lvl = n.kind === 'hairpin' ? 0 : n.kind === 'square' ? 1 : n.grade + 1;
+      const next = Math.max(0, Math.min(7, lvl + delta));
+      if (next === lvl) return false;
+      if (next === 0) { n.kind = 'hairpin'; n.grade = 1; }
+      else if (next === 1) { n.kind = 'square'; n.grade = 1; }
+      else { n.kind = 'normal'; n.grade = next - 1; }
+      return true;
     }
 
-    function getAudioCtx() {
-      if (!audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) audioCtx = new AC();
+    function previewStep(n, delta) {
+      const c = Object.assign({}, n, { modifier: '' });
+      return stepNote(c, delta) ? formatNote(c).text : null;
+    }
+
+    // 2 usable fixes only (very fast bend or 1 Hz GPS): geometry from one chord + the entry heading
+    function evaluateShort(p1, p2, entryHeading) {
+      const dist = Math.max(3, haversine(p1, p2));
+      const chordB = calculateBearing(p1, p2);
+      const ref = entryHeading !== null && entryHeading !== undefined ? entryHeading : chordB;
+      const half = wrap180(chordB - ref);          // chord heading is mid-arc, so total turn is about double
+      const total = Math.min(170, Math.abs(half) * 2);
+      const theta = Math.max(total * TO_RAD, 0.04);
+      const radius = Math.min(700, dist / (2 * Math.sin(theta / 2)));
+      return classify({
+        dir: half >= 0 ? 'R' : 'L',
+        absDefl: total,
+        apexR: radius, entryR: radius, exitR: radius,
+        totalMeters: dist,
+        est: true
+      });
+    }
+
+    function evaluateCorner(rawPoints, entryHeading) {
+      if (!rawPoints || rawPoints.length < 2) return null;
+      const step = calibration.chordStepMeters;
+
+      // Project everything, smooth (wider window for dense high-rate GNSS), then thin to ~step spacing
+      const mAll = projectToMeters(rawPoints);
+      let len0 = 0;
+      for (let i = 1; i < mAll.length; i++) len0 += Math.hypot(mAll[i].x - mAll[i - 1].x, mAll[i].y - mAll[i - 1].y);
+      const sp0 = len0 / (mAll.length - 1);
+      let win = 1;
+      if (sp0 < 3) win = Math.min(9, Math.max(3, Math.round(8 / Math.max(sp0, 0.5)) | 1));
+      else if (sp0 < 6) win = 3;
+      const sm = win > 1 ? smoothPath(mAll, win) : mAll;
+
+      const keep = [0];
+      for (let i = 1; i < sm.length; i++) {
+        const k = sm[keep[keep.length - 1]];
+        if (Math.hypot(sm[i].x - k.x, sm[i].y - k.y) >= step * 0.7) keep.push(i);
       }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      const lastI = sm.length - 1;
+      if (keep[keep.length - 1] !== lastI) {
+        const k = sm[keep[keep.length - 1]];
+        if (Math.hypot(sm[lastI].x - k.x, sm[lastI].y - k.y) > 1.2) keep.push(lastI);
+      }
+
+      if (keep.length < 2) return null;
+      if (keep.length === 2) return evaluateShort(rawPoints[keep[0]], rawPoints[keep[1]], entryHeading);
+
+      const metric = keep.map(i => sm[i]);
+      const n = metric.length;
+      let rawLen = 0;
+      for (let i = 1; i < n; i++) rawLen += Math.hypot(metric[i].x - metric[i - 1].x, metric[i].y - metric[i - 1].y);
+
+      const cum = [0];
+      for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(metric[i].x - metric[i - 1].x, metric[i].y - metric[i - 1].y));
+
+      // 1) total deflection from chord headings measured over >= SUBSAMPLE_M of path
+      const idx = [0];
+      for (let i = 1; i < n; i++) if (cum[i] - cum[idx[idx.length - 1]] >= SUBSAMPLE_M) idx.push(i);
+      if (idx[idx.length - 1] !== n - 1) {
+        if (idx.length > 2 && cum[n - 1] - cum[idx[idx.length - 1]] < SUBSAMPLE_M / 2) idx[idx.length - 1] = n - 1;
+        else idx.push(n - 1);
+      }
+      if (idx.length < 3) return evaluateShort(rawPoints[keep[0]], rawPoints[keep[n - 1]], entryHeading);
+
+      const heads = [];
+      for (let k = 1; k < idx.length; k++) {
+        const a = metric[idx[k - 1]], b = metric[idx[k]];
+        heads.push(Math.atan2(b.x - a.x, b.y - a.y) / TO_RAD);
+      }
+      const diffs = [];
+      for (let k = 1; k < heads.length; k++) diffs.push(wrap180(heads[k] - heads[k - 1]));
+      const turnMid = diffs.reduce((s, d) => s + d, 0);
+      const avgLast = (arr) => { const t = arr.slice(-2); return t.reduce((s, d) => s + d, 0) / t.length; };
+      const avgFirst = (arr) => { const t = arr.slice(0, 2); return t.reduce((s, d) => s + d, 0) / t.length; };
+      const hasEntry = entryHeading !== null && entryHeading !== undefined;
+      const startTerm = hasEntry ? wrap180(heads[0] - entryHeading) : 0.5 * avgFirst(diffs);
+      const endTerm = 0.5 * avgLast(diffs);
+      const totalDefl = turnMid + startTerm + endTerm;
+
+      // 2) circle fits on sliding windows -> radius profile
+      const radii = [];
+      let area = 0;
+      for (let i = 0; i < n; i++) {
+        const w = windowBounds(cum, i, sp0 < 3 ? FIT_SPAN_M * 1.5 : FIT_SPAN_M);
+        const fit = fitCircle(metric.slice(w[0], w[1] + 1));
+        if (fit && isFinite(fit.r) && fit.r >= 3 && fit.r <= 700) radii.push({ r: fit.r, idx: i });
+        const j = (i + 1) % n;
+        area += metric[i].x * metric[j].y - metric[j].x * metric[i].y;
+      }
+      area /= 2;
+
+      const absDefl = Math.min(359, Math.abs(totalDefl));
+      let dir;
+      if (Math.abs(totalDefl) >= 6) dir = totalDefl > 0 ? 'R' : 'L';
+      else dir = area <= 0 ? 'R' : 'L';   // clockwise (negative area) = right
+
+      // 3) radii: robust apex, entry and exit values, bounded by the arc-length / angle estimate
+      const rGeom = absDefl >= 5 ? rawLen / (absDefl * TO_RAD) : 700;
+      let apexR = Math.min(700, rGeom), entryR = apexR, exitR = apexR;
+      if (radii.length > 0) {
+        const sorted = radii.slice().sort((a, b) => a.r - b.r);
+        const k = Math.min(sorted.length, Math.max(2, Math.ceil(sorted.length * 0.15)));
+        let sumInv = 0;
+        for (let q = 0; q < k; q++) sumInv += 1 / sorted[q].r;
+        apexR = k / sumInv;
+
+        // Entry / exit radii come only from the part of the path that is actually turning,
+        // so lead-in and run-out straights cannot fake a TIGHTENS / OPENS.
+        let kFirst = -1, kLast = -1;
+        for (let k = 0; k < heads.length; k++) if (Math.abs(wrap180(heads[k] - heads[0])) >= 8) { kFirst = k; break; }
+        for (let k = heads.length - 1; k >= 0; k--) if (Math.abs(wrap180(heads[heads.length - 1] - heads[k])) >= 8) { kLast = k; break; }
+        let coreStart = 0, coreEnd = n - 1;
+        if (kFirst >= 0 && kLast >= 0 && idx[kLast + 1] - idx[kFirst] >= 2) { coreStart = idx[kFirst]; coreEnd = idx[kLast + 1]; }
+        const third = Math.max(1, Math.floor((coreEnd - coreStart + 1) / 3));
+        const eg = radii.filter(x => x.idx >= coreStart && x.idx <= coreStart + third);
+        const xg = radii.filter(x => x.idx <= coreEnd && x.idx >= coreEnd - third);
+        const median = (arr) => { const s = arr.map(x => x.r).sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+        const enough = radii.length >= 6;   // too few samples (1 Hz, short bend) = no honest entry/exit comparison
+        entryR = enough && eg.length >= 2 ? median(eg) : apexR;
+        exitR = enough && xg.length >= 2 ? median(xg) : apexR;
+      }
+      apexR = Math.min(Math.max(apexR, rGeom * 0.55), rGeom * 1.1, 700);
+
+      return classify({ dir, absDefl, apexR, entryR, exitR, totalMeters: rawLen, est: false });
+    }
+    // @@PURE-END
+
+    // ------------------------------------------------------------------
+    // State
+    // ------------------------------------------------------------------
+    const STORE = {
+      notes: 'recceLoggerPro.v2.notes',
+      track: 'recceLoggerPro.v2.track',
+      meta: 'recceLoggerPro.v2.meta',
+      settings: 'recceLoggerPro.v2.settings'
+    };
+    const MAX_TRACK_POINTS = 30000;
+    const TRACK_MIN_SPACING_M = 3;
+
+    let speedUnit = 'mph';
+    let wakeLock = null;
+    let isRecordingCorner = false;
+    let currentCornerPoints = [];
+    let cornerEntryHeading = null;
+
+    let capturedNotes = [];
+    let allStageTrackPoints = [];
+    let rollingBuffer = [];
+    let odo = 0;                 // metres driven since stage start (jitter-filtered)
+    let lastOdoPt = null;
+    let lastTrackPt = null;
+    let lastKnownHeading = null;
+    let lastHeadingTime = 0;
+    let headingAnchor = null;
+    let lastFix = null;
+    let lastFixWall = 0;
+    let lastPreviewTime = 0;
+    let lastPoorAccToast = 0;
+
+    let activeEditId = null;
+    let currentView = 'feed';
+    let lastTriggerTime = 0;
+    let audioCtx = null;
+
+    let gpsWatchId = null;
+    let gpsRestartTimer = null;
+    let lastGpsRestart = 0;
+
+    let persistenceEnabled = false;
+    let notesDirty = false;
+    let trackDirty = false;
+    let notesSaveTimer = null;
+    let resumeData = null;
+
+    let silentAudioElement = null;
+    let silentAudioActive = false;
+    let bleDevice = null;
+    let bleReconnectAttempts = 0;
+
+    // Leaflet state
+    let map = null;
+    let routeLine = null;
+    let posDot = null;
+    let trackDrawn = 0;
+    let follow = false;
+    const markers = new Map();
+
+    // ------------------------------------------------------------------
+    // DOM
+    // ------------------------------------------------------------------
+    const $ = (id) => document.getElementById(id);
+    const actionBtn = $('action-btn');
+    const btnLabel = $('btn-label');
+    const btnSubtext = $('btn-subtext');
+    const feedList = $('feed-list');
+    const feedStats = $('feed-stats');
+    const speedVal = $('speed-val');
+    const accVal = $('acc-val');
+    const speedToggle = $('speed-toggle');
+    const speedUnitLbl = $('speed-unit-lbl');
+    const viewToggleBtn = $('view-toggle-btn');
+    const feedViewWrap = $('feed-view-wrap');
+    const mapView = $('map-view');
+    const followBtn = $('follow-btn');
+    const modeBadge = $('mode-badge');
+    const btModalBtn = $('bt-modal-btn');
+    const btModal = $('bt-modal');
+    const settingsModal = $('settings-modal');
+    const resumeModal = $('resume-modal');
+    const toggleKeeperBtn = $('toggle-keeper-btn');
+    const scanBleBtn = $('scan-ble-btn');
+    const logBox = $('log-box');
+    const exportCsvBtn = $('export-csv-btn');
+    const exportGpxBtn = $('export-gpx-btn');
+    const clearBtn = $('clear-btn');
+    const toast = $('toast');
+
+    function h(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined && text !== null) e.textContent = text;
+      return e;
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function newId() { return Math.random().toString(36).substring(2, 8) + Date.now().toString(36).slice(-3); }
+    function num(v) { const x = Number(v); return isFinite(x) ? x : 0; }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    // ------------------------------------------------------------------
+    // Toast / log
+    // ------------------------------------------------------------------
+    let toastTimer = null;
+    function hideToast() { toast.classList.remove('show', 'has-action'); }
+    function showToast(msg, opts) {
+      opts = opts || {};
+      toast.textContent = '';
+      toast.appendChild(h('span', null, msg));
+      if (opts.actionLabel) {
+        const b = h('button', 'toast-action', opts.actionLabel);
+        b.addEventListener('click', () => { hideToast(); if (opts.onAction) opts.onAction(); });
+        toast.appendChild(b);
+        toast.classList.add('has-action');
+      } else {
+        toast.classList.remove('has-action');
+      }
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, opts.duration || 2800);
+    }
+
+    function addLog(msg) {
+      const div = document.createElement('div');
+      div.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+      logBox.insertBefore(div, logBox.firstChild);
+      while (logBox.children.length > 80) logBox.removeChild(logBox.lastChild);
+    }
+    function logErr(ctx, e) { addLog(ctx + ': ' + ((e && e.message) || e)); }
+
+    // ------------------------------------------------------------------
+    // Storage
+    // ------------------------------------------------------------------
+    const storage = {
+      get(key) {
+        try { const s = localStorage.getItem(key); return s ? JSON.parse(s) : null; }
+        catch (e) { return null; }
+      },
+      set(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); return true; }
+        catch (e) { logErr('storage', e); return false; }
+      },
+      remove(key) { try { localStorage.removeItem(key); } catch (e) { /* ignore */ } }
+    };
+
+    function saveNotesNow() {
+      if (!persistenceEnabled) return;
+      clearTimeout(notesSaveTimer);
+      notesSaveTimer = null;
+      notesDirty = false;
+      storage.set(STORE.notes, capturedNotes);
+      storage.set(STORE.meta, { odo: odo, savedAt: Date.now() });
+    }
+    function scheduleNotesSave() {
+      notesDirty = true;
+      if (!persistenceEnabled || notesSaveTimer) return;
+      notesSaveTimer = setTimeout(saveNotesNow, 250);
+    }
+    function saveTrackNow() {
+      if (!persistenceEnabled) return;
+      trackDirty = false;
+      storage.set(STORE.track, allStageTrackPoints.map(p => [
+        +p.lat.toFixed(6), +p.lon.toFixed(6), p.timestamp, +(p.speed || 0).toFixed(1),
+        p.altitude === null || p.altitude === undefined ? null : Math.round(p.altitude)
+      ]));
+      storage.set(STORE.meta, { odo: odo, savedAt: Date.now() });
+    }
+    function flushAll() {
+      if (!persistenceEnabled) return;
+      if (notesDirty) saveNotesNow();
+      if (trackDirty) saveTrackNow();
+    }
+    setInterval(() => { if (trackDirty) saveTrackNow(); }, 15000);
+    window.addEventListener('pagehide', flushAll);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+
+    function savePrefs() {
+      storage.set(STORE.settings, { cal: calibration, speedUnit: speedUnit });
+    }
+    function loadPrefs() {
+      const s = storage.get(STORE.settings);
+      if (!s) return;
+      if (s.cal && typeof s.cal === 'object') {
+        Object.keys(DEFAULT_CAL).forEach((k) => {
+          if (typeof DEFAULT_CAL[k] === typeof s.cal[k] && (typeof s.cal[k] !== 'number' || isFinite(s.cal[k]))) calibration[k] = s.cal[k];
+        });
+      }
+      if (s.speedUnit === 'kmh' || s.speedUnit === 'mph') speedUnit = s.speedUnit;
+      speedUnitLbl.textContent = 'SPEED (' + speedUnit.toUpperCase() + ')';
+    }
+
+    function normalizeNote(r) {
+      if (!r || typeof r !== 'object') return null;
+      const lat = Number(r.lat), lon = Number(r.lon);
+      if (!isFinite(lat) || !isFinite(lon)) return null;
+      const dir = r.dir === 'L' ? 'L' : 'R';
+      const n = {
+        id: String(r.id || newId()).replace(/[^a-z0-9]/gi, '').slice(0, 12) || newId(),
+        type: dir,
+        dir: dir,
+        grade: clamp(Math.round(Number(r.grade)) || 6, 1, 6),
+        kind: (r.kind === 'hairpin' || r.kind === 'square') ? r.kind : 'normal',
+        modifier: MODIFIERS.indexOf(r.modifier) >= 0 ? r.modifier : '',
+        segmentLen: num(r.segmentLen),
+        leadStraightDist: 0,
+        accumDist: 0,
+        odoStart: num(r.odoStart),
+        odoEnd: num(r.odoEnd),
+        radiusMeters: num(r.radiusMeters),
+        deflectionDeg: num(r.deflectionDeg),
+        est: !!r.est,
+        lat: lat,
+        lon: lon,
+        ts: num(r.ts)
+      };
+      applyFormat(n);
+      return n;
+    }
+
+    function applyFormat(n) {
+      const f = formatNote(n);
+      n.text = f.text;
+      n.spoken = f.spoken;
+      n.type = n.dir;
+    }
+
+    // Single place that derives straight / cumulative distances from the odometer positions
+    function recomputeDistances() {
+      let prevEnd = 0;
+      capturedNotes.forEach((n) => {
+        n.leadStraightDist = Math.max(0, Math.round(n.odoStart - prevEnd));
+        n.accumDist = Math.round(n.odoEnd);
+        prevEnd = Math.max(prevEnd, n.odoEnd);
+      });
+    }
+    function stageDistance() {
+      return capturedNotes.length ? capturedNotes[capturedNotes.length - 1].accumDist : 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Views
+    // ------------------------------------------------------------------
+    function anyModalOpen() { return !!document.querySelector('.modal-overlay.open'); }
+    function openModal(el) { el.classList.add('open'); }
+    function closeModal(el) { el.classList.remove('open'); }
+
+    function showFeedView() {
+      currentView = 'feed';
+      feedViewWrap.style.display = 'flex';
+      mapView.classList.remove('active');
+      followBtn.classList.remove('show');
+      viewToggleBtn.classList.remove('view-active');
+      viewToggleBtn.textContent = '🗺️ MAP';
+    }
+
+    function openMapView(targetId) {
+      if (typeof L === 'undefined') {
+        showToast('Map library not loaded (no signal?). Notes still work.');
+        return;
+      }
+      currentView = 'map';
+      feedViewWrap.style.display = 'none';
+      mapView.classList.add('active');
+      followBtn.classList.add('show');
+      viewToggleBtn.classList.add('view-active');
+      viewToggleBtn.textContent = '📋 FEED';
+      ensureMap();
+      map.invalidateSize();
+      setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+      syncMap();
+      if (targetId) focusNote(targetId);
+      else if (follow && lastFix) map.setView([lastFix.lat, lastFix.lon], Math.max(map.getZoom(), 16), { animate: false });
+      else fitRoute();
+    }
+
+    viewToggleBtn.addEventListener('click', () => {
+      if (currentView === 'feed') openMapView(null);
+      else showFeedView();
+    });
+    window.addEventListener('resize', () => { if (map && currentView === 'map') map.invalidateSize(); });
+
+    speedToggle.addEventListener('click', () => {
+      speedUnit = speedUnit === 'mph' ? 'kmh' : 'mph';
+      speedUnitLbl.textContent = 'SPEED (' + speedUnit.toUpperCase() + ')';
+      if (lastFix) speedVal.textContent = displaySpeed(lastFix.speed);
+      savePrefs();
+    });
+    function displaySpeed(ms) { return Math.round(ms * (speedUnit === 'mph' ? 2.23694 : 3.6)); }
+
+    btModalBtn.addEventListener('click', () => openModal(btModal));
+    $('close-bt-modal-btn').addEventListener('click', () => closeModal(btModal));
+    btModal.addEventListener('click', (e) => { if (e.target === btModal) closeModal(btModal); });
+
+    // ------------------------------------------------------------------
+    // Audio / speech
+    // ------------------------------------------------------------------
+    function getAudioContext() {
+      if (!audioCtx) {
+        const AudioClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioClass) return null;
+        audioCtx = new AudioClass();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
       return audioCtx;
     }
 
-    function beep(freq, dur = 0.12, type = 'sine') {
+    function playBeep(freq, duration, type) {
+      duration = duration || 0.12;
+      type = type || 'sine';
       try {
-        const ctx = getAudioCtx();
+        const ctx = getAudioContext();
         if (!ctx) return;
-        const osc = ctx.createOscillator(), g = ctx.createGain();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = type;
         osc.frequency.setValueAtTime(freq, ctx.currentTime);
-        g.gain.setValueAtTime(0.22, ctx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + dur);
-      } catch (e) {}
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (err) { logErr('beep', err); }
+    }
+    function playExitChord() {
+      playBeep(520, 0.1, 'sine');
+      setTimeout(() => playBeep(780, 0.16, 'sine'), 70);
     }
 
-    function speakCall(text, force) {
-      if ((!voiceEnabled && !force) || !('speechSynthesis' in window)) return;
+    let cachedVoice = null;
+    function pickVoice() {
+      if (cachedVoice) return cachedVoice;
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || !voices.length) return null;
+      cachedVoice =
+        voices.find(v => v.lang.startsWith('en') && /Natural|Samantha|Daniel|Google/.test(v.name)) ||
+        voices.find(v => v.lang.startsWith('en')) || null;
+      return cachedVoice;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => { cachedVoice = null; pickVoice(); };
+    }
+
+    // New calls are queued behind the one being spoken; a manual "Read Call" interrupts.
+    function speakCall(text, interrupt) {
+      if (!calibration.voiceEnabled || !('speechSynthesis' in window)) return;
       try {
-        if (speakTimer) { clearTimeout(speakTimer); speakTimer = null; }
-        if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
-        speakTimer = setTimeout(() => {
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = 'en-GB';
-          u.rate = 1.15;
-          const v = speechSynthesis.getVoices().find((x) => x.lang.startsWith('en'));
-          if (v) u.voice = v;
-          speechSynthesis.speak(u);
-        }, 35);
-      } catch (e) {}
+        const synth = window.speechSynthesis;
+        if (interrupt) synth.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = calibration.speechRate;
+        const v = pickVoice();
+        if (v) u.voice = v;
+        synth.speak(u);
+      } catch (err) { logErr('speech', err); }
     }
 
-    function updateUI() {
-      $('tab-notes').textContent = 'Notes (' + notes.length + ')';
-      $('stage-name-desktop').value = stageName;
-      $('stage-name-mobile').value = stageName;
-      $('voice-toggle-desktop').textContent = voiceEnabled ? 'Voice On' : 'Voice Muted';
-      $('voice-toggle-desktop').style.color = voiceEnabled ? '#34d399' : '#94a3b8';
-      $('voice-toggle-mobile').classList.toggle('voice-on', voiceEnabled);
-      $('feed-summary').innerHTML = '<strong>' + notes.length + ' ' + (notes.length === 1 ? 'corner' : 'corners') + '</strong> · <span class="dist">' + formatDist(totalStageDistance) + '</span>';
-
-      if (isRecordingCorner) {
-        $('link-lbl').textContent = 'Corner len';
-        $('link-val').textContent = (livePreview ? livePreview.segmentLen : 0) + 'm';
-      } else if (notes.length > 0) {
-        $('link-lbl').textContent = 'Since #' + notes.length;
-        $('link-val').textContent = distanceSinceLastCorner + 'm';
-      } else {
-        $('link-lbl').textContent = 'Stage dist';
-        $('link-val').textContent = totalStageDistance + 'm';
-      }
-
-      const btns = [
-        { btn: $('action-btn'), title: $('action-title'), sub: $('action-sub') },
-        { btn: $('action-btn-map'), title: $('action-title-map'), sub: $('action-sub-map') }
-      ];
-      btns.forEach(({ btn, title, sub }) => {
-        btn.classList.toggle('recording', isRecordingCorner);
-        if (isRecordingCorner) {
-          title.textContent = livePreview ? livePreview.text + ' · TAP EXIT' : 'RECORDING CORNER…';
-          sub.textContent = (livePreview ? livePreview.segmentLen : 0) + 'm · ' + (livePreview ? livePreview.deflectionDeg : 0) + '° · Press remote or tap on exit';
-        } else {
-          title.textContent = 'START CORNER';
-          sub.textContent = notes.length > 0
-            ? distanceSinceLastCorner + 'm since corner #' + notes.length + ' · Tap or click remote at turn-in'
-            : 'Press Bluetooth remote or tap at turn-in';
-        }
-      });
-
-      renderFeed();
-      updateMap();
-    }
-
-    function renderFeed() {
-      const list = $('feed-list');
-      list.innerHTML = '';
-
-      if (notes.length === 0) {
-        list.innerHTML = '<div style="text-align:center;padding:42px 16px;color:#94a3b8;font-size:0.78rem;line-height:1.5;"><strong style="color:#e2e8f0;display:block;margin-bottom:4px;">Ready for stage recce</strong>Press your Bluetooth clicker or tap Start Corner at turn-in, then press again on exit. Distances between corners appear here automatically.</div>';
-        return;
-      }
-
-      const liveBanner = () => {
-        const div = document.createElement('div');
-        div.className = 'live-link-banner';
-        div.innerHTML = '<span>Live distance since corner #' + notes.length + '</span><strong>' + distanceSinceLastCorner + 'm</strong>';
-        return div;
-      };
-
-      const makeConnector = (idx, dir) => {
-        const n = notes[idx];
-        const label = n.distanceFromPrev <= 12 ? n.distanceFromPrev + 'm · Into' : n.distanceFromPrev + 'm straight';
-        const div = document.createElement('div');
-        div.className = 'link-connector';
-        div.innerHTML = '<div class="link-line"></div><div class="link-text">' + (dir === 'down' ? '↓ ' : '↑ ') + label + ' <span class="link-pair">(#' + idx + ' → #' + (idx + 1) + ')</span></div><div class="link-line"></div>';
-        return div;
-      };
-
-      const items = feedOrder === 'latest'
-        ? notes.map((n, i) => ({ n, i })).reverse()
-        : notes.map((n, i) => ({ n, i }));
-
-      if (feedOrder === 'latest' && !isRecordingCorner) list.appendChild(liveBanner());
-
-      items.forEach(({ n, i }, pos) => {
-        if (feedOrder === 'stage' && i > 0) list.appendChild(makeConnector(i, 'down'));
-
-        const card = document.createElement('div');
-        card.className = 'note-card';
-        const isOpen = expandedId === n.id;
-
-        const main = document.createElement('button');
-        main.type = 'button';
-        main.className = 'note-main';
-        main.innerHTML =
-          '<div class="note-left">' +
-            '<div class="dir-box ' + n.dir + '">' + (n.dir === 'R' ? '↱' : '↰') + '</div>' +
-            '<div style="min-width:0;">' +
-              '<div class="note-call-row"><span class="note-num">#' + (i + 1) + '</span><span class="note-call ' + n.dir + '">' + escapeHtml(n.text) + '</span></div>' +
-              '<div class="note-meta">' +
-                (i > 0 ? '<span class="link-hi">' + n.distanceFromPrev + 'm link</span><span>·</span>' : '') +
-                '<span>Len ' + n.segmentLen + 'm</span><span>·</span><span>R ' + n.radiusMeters + 'm</span><span>·</span><span>' + n.deflectionDeg + '°</span>' +
-              '</div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="note-right"><div class="note-accum">+' + formatDist(n.accumDist) + '</div><div class="note-edit-lbl">' + (isOpen ? 'Close' : 'Edit') + '</div></div>';
-
-        main.addEventListener('click', () => {
-          expandedId = expandedId === n.id ? null : n.id;
-          renderFeed();
-        });
-        card.appendChild(main);
-
-        if (isOpen) {
-          const d = document.createElement('div');
-          d.className = 'note-drawer';
-          d.innerHTML =
-            '<button class="drawer-btn" data-act="dir" type="button">Switch R / L</button>' +
-            '<button class="drawer-btn" data-act="tight" type="button">Tighter (' + Math.max(1, n.grade - 1) + ')</button>' +
-            '<button class="drawer-btn" data-act="wide" type="button">Faster (' + Math.min(6, n.grade + 1) + ')</button>' +
-            '<button class="drawer-btn" data-act="shape" type="button">Shape: ' + n.shape + '</button>' +
-            '<button class="drawer-btn" data-act="mod" type="button">Mod: ' + (n.modifier || 'None') + '</button>' +
-            '<button class="drawer-btn" data-act="speak" type="button">Read Call</button>' +
-            '<button class="drawer-btn map" data-act="map" type="button">Show Map</button>' +
-            '<button class="drawer-btn del" data-act="del" type="button">Delete</button>';
-          d.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-act]');
-            if (btn) modifyNote(n.id, btn.getAttribute('data-act'));
-          });
-          card.appendChild(d);
-        }
-
-        list.appendChild(card);
-
-        if (feedOrder === 'latest' && i > 0 && pos < items.length - 1) list.appendChild(makeConnector(i, 'up'));
-      });
-
-      if (feedOrder === 'stage' && !isRecordingCorner) list.appendChild(liveBanner());
-    }
-
-    function modifyNote(id, act) {
-      const idx = notes.findIndex((n) => n.id === id);
-      if (idx === -1) return;
-      const n = notes[idx];
-      if (act === 'speak') { speakCall(n.spoken || n.text, true); return; }
-      if (act === 'map') {
-        setMobileTab('map');
-        setTimeout(() => {
-          if (map) {
-            map.setView([n.lat, n.lon], 17);
-            if (markersById[n.id]) markersById[n.id].openPopup();
-          }
-        }, 160);
-        return;
-      }
-      if (act === 'del') {
-        notes.splice(idx, 1);
-        expandedId = null;
-        recalculateDistances();
-        if (notes.length === 0) distanceSinceLastCorner = 0;
-        saveStage();
-        updateUI();
-        showToast('Corner deleted and distances recalculated');
-        return;
-      }
-
-      if (act === 'dir') n.dir = n.dir === 'R' ? 'L' : 'R';
-      else if (act === 'tight') {
-        if (n.shape === 'grade' && n.grade > 1) n.grade--;
-        else if (n.shape === 'square') { n.shape = 'hairpin'; n.grade = 1; }
-      } else if (act === 'wide') {
-        if (n.shape === 'hairpin') { n.shape = 'square'; n.grade = 1; }
-        else if (n.shape === 'square') { n.shape = 'grade'; n.grade = 2; }
-        else if (n.grade < 6) n.grade++;
-      } else if (act === 'shape') {
-        const s = ['grade', 'square', 'hairpin'];
-        n.shape = s[(s.indexOf(n.shape) + 1) % s.length];
-        if (n.shape !== 'grade') n.grade = 1;
-      } else if (act === 'mod') {
-        const m = ['', 'TIGHTENS', 'OPENS', 'LONG', 'VERY LONG'];
-        n.modifier = m[(m.indexOf(n.modifier || '') + 1) % m.length];
-      }
-      n.text = formatNoteText(n.dir, n.shape, n.grade, n.modifier || '');
-      n.spoken = formatSpokenText(n.dir, n.shape, n.grade, n.modifier || '');
-      saveStage();
-      speakCall(n.spoken, false);
-      updateUI();
-    }
-
-    function initMap() {
-      if (map) return;
-      map = L.map('map-el').setView([51.505, -0.09], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
-      markersLayer = L.layerGroup().addTo(map);
-      linkLabelsLayer = L.layerGroup().addTo(map);
-      new ResizeObserver(() => map && map.invalidateSize()).observe($('map-el'));
-    }
-
-    function updateMap() {
-      if (!map) return;
-      if (trackPolyline) { trackPolyline.remove(); trackPolyline = null; }
-      markersLayer.clearLayers();
-      linkLabelsLayer.clearLayers();
-      markersById = {};
-
-      const coords = trackPoints.length > 0 ? trackPoints.map((p) => [p.lat, p.lon]) : notes.map((n) => [n.lat, n.lon]);
-      if (coords.length > 1) trackPolyline = L.polyline(coords, { color: '#2563eb', weight: 5, opacity: 0.9 }).addTo(map);
-
-      notes.forEach((n, idx) => {
-        const num = idx + 1;
-        const fill = n.dir === 'R' ? '#e11d48' : '#0284c7';
-        const icon = L.divIcon({
-          className: '',
-          html: '<div style="position:relative;width:36px;height:40px;"><svg width="36" height="40" viewBox="0 0 36 40"><line x1="7" y1="2" x2="7" y2="38" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/><path d="M7 4 C15 1.5, 21 7.5, 33 3.5 C32 12, 32 16, 33 17.5 C21 21.5, 15 15.5, 7 19.5 Z" fill="' + fill + '" stroke="#0f172a" stroke-width="1.5"/></svg><span style="position:absolute;top:6px;left:10px;font-size:9px;font-weight:800;color:#fff;font-family:monospace;">' + num + '</span></div>',
-          iconSize: [36, 40], iconAnchor: [7, 38], popupAnchor: [0, -34]
-        });
-        const m = L.marker([n.lat, n.lon], { icon }).addTo(markersLayer);
-        markersById[n.id] = m;
-        const linkLine = idx > 0 ? '<div style="margin-bottom:6px;font-size:12px;color:#fcd34d;font-weight:600;">Distance from #' + idx + ': ' + n.distanceFromPrev + 'm</div>' : '';
-        m.bindPopup(
-          '<div style="padding:12px 14px;min-width:210px;">' +
-            '<div style="font-size:20px;font-weight:800;color:' + (n.dir === 'R' ? '#fb7185' : '#38bdf8') + ';">' + escapeHtml(n.text) + '</div>' +
-            '<div style="font-size:12px;color:#cbd5e1;margin:2px 0 4px;">#' + num + ' · Len ' + n.segmentLen + 'm · Stage +' + n.accumDist + 'm</div>' +
-            linkLine +
-            '<div style="display:flex;justify-content:space-between;padding-top:6px;border-top:1px solid #262b38;font-size:12px;color:#94a3b8;font-family:monospace;"><span>Angle: <strong style="color:#f8fafc;">' + n.deflectionDeg + '°</strong></span><span>Radius: <strong style="color:#34d399;">' + n.radiusMeters + 'm</strong></span></div>' +
-          '</div>',
-          { className: 'recce-popup' }
-        );
-
-        if (showLinkLabels && idx > 0) {
-          const prev = notes[idx - 1];
-          const pA = prev.coords[prev.coords.length - 1] || prev;
-          const pB = n.coords[0] || n;
-          L.marker([(pA.lat + pB.lat) / 2, (pA.lon + pB.lon) / 2], {
-            interactive: false,
-            icon: L.divIcon({
-              className: '',
-              html: '<div style="background:#14161d;color:#fcd34d;border:1px solid rgba(252,211,77,0.35);border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;font-family:monospace;white-space:nowrap;transform:translate(-50%,-50%);">' + n.distanceFromPrev + 'm</div>',
-              iconSize: [0, 0]
-            })
-          }).addTo(linkLabelsLayer);
-        }
-      });
-
-      if (!hasAutoCentered) {
-        if (trackPolyline) { map.fitBounds(trackPolyline.getBounds(), { padding: [40, 40] }); hasAutoCentered = true; }
-        else if (notes.length > 0) { map.setView([notes[0].lat, notes[0].lon], 16); hasAutoCentered = true; }
+    // ------------------------------------------------------------------
+    // Wake lock
+    // ------------------------------------------------------------------
+    async function requestWakeLock() {
+      if ('wakeLock' in navigator && !wakeLock) {
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
+        } catch (e) { /* needs a user gesture or visible page; retried later */ }
       }
     }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
+    });
+    ['pointerdown', 'keydown'].forEach((ev) => {
+      window.addEventListener(ev, () => { requestWakeLock(); getAudioContext(); }, { once: true, passive: true });
+    });
 
-    function setMobileTab(tab) {
-      mobileTab = tab;
-      $('tab-notes').classList.toggle('active', tab === 'feed');
-      $('tab-map').classList.toggle('map-active', tab === 'map');
-      $('left-col').classList.toggle('hidden-pane', tab !== 'feed');
-      $('right-col').classList.toggle('hidden-pane', tab !== 'map');
-      if (tab === 'map') {
-        initMap();
-        updateMap();
-        setTimeout(() => map && map.invalidateSize(), 100);
-      }
-    }
-
-    function triggerAction(src) {
+    // ------------------------------------------------------------------
+    // Remote triggers: keys, media session, silent audio keeper, BLE
+    // ------------------------------------------------------------------
+    function handleTriggerEvent(source, minGap) {
       const now = Date.now();
-      if (now - lastTriggerTime < 350) return;
+      if (now - lastTriggerTime < (minGap || 350)) return;
       lastTriggerTime = now;
-      addLog('Trigger: ' + src);
-      getAudioCtx();
-      if ('wakeLock' in navigator && !wakeLock) navigator.wakeLock.request('screen').then((w) => { wakeLock = w; w.addEventListener('release', () => { wakeLock = null; }); }).catch(() => {});
+      addLog('Trigger: ' + source);
+      triggerAction();
+    }
+
+    const REMOTE_KEYS = new Set([
+      'Enter', ' ', 'Space', 'MediaPlayPause', 'MediaTrackNext', 'MediaTrackPrevious',
+      'AudioVolumeUp', 'AudioVolumeDown', 'VolumeUp', 'VolumeDown'
+    ]);
+    window.addEventListener('keydown', (e) => {
+      if (anyModalOpen()) return;
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+      if (!(REMOTE_KEYS.has(e.key) || REMOTE_KEYS.has(e.code))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      handleTriggerEvent('Key: ' + (e.code || e.key));
+    }, { capture: true });
+
+    if ('mediaSession' in navigator) {
+      const onMedia = (action) => () => handleTriggerEvent('MediaSession: ' + action);
+      ['play', 'pause', 'previoustrack', 'nexttrack'].forEach((a) => {
+        try { navigator.mediaSession.setActionHandler(a, onMedia(a)); }
+        catch (err) { logErr('mediaSession ' + a, err); }
+      });
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: 'Live Recce Logger Pro', artist: 'Rally Co-Driver Active' });
+      } catch (err) { logErr('mediaSession metadata', err); }
+    }
+
+    // Two seconds of near-silence generated in code (a 4-byte WAV is too short for some browsers to treat as playing)
+    function makeSilentWavUrl(seconds, rate) {
+      const n = seconds * rate;
+      const buf = new ArrayBuffer(44 + n * 2);
+      const v = new DataView(buf);
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      w(36, 'data'); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, ((Math.random() * 3) | 0) - 1, true);
+      return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    }
+
+    async function toggleSilentAudio() {
+      if (silentAudioActive && silentAudioElement) {
+        silentAudioElement.pause();
+        silentAudioActive = false;
+        toggleKeeperBtn.textContent = 'Enable Mobile Remote Keeper';
+        toggleKeeperBtn.style.background = '#00e676';
+        addLog('Silent audio keeper stopped');
+        return;
+      }
+      try {
+        if (!silentAudioElement) {
+          silentAudioElement = new Audio(makeSilentWavUrl(2, 8000));
+          silentAudioElement.loop = true;
+          silentAudioElement.volume = 0.05;
+          silentAudioElement.setAttribute('playsinline', 'true');
+        }
+        await silentAudioElement.play();
+        silentAudioActive = true;
+        toggleKeeperBtn.textContent = 'Mobile Remote Keeper: ACTIVE';
+        toggleKeeperBtn.style.background = '#ffd600';
+        btModalBtn.classList.add('active');
+        if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'playing'; } catch (e) { /* ignore */ } }
+        addLog('Remote keeper ACTIVE. Background clickers unlocked!');
+        showToast('Remote Keeper Active! Bluetooth clickers unlocked.');
+      } catch (err) { logErr('Silent audio failed', err); }
+    }
+    toggleKeeperBtn.addEventListener('click', toggleSilentAudio);
+
+    // ---- Web Bluetooth ----
+    function shortUuid(u) {
+      return /^0000[0-9a-f]{4}-0000-1000-8000-00805f9b34fb$/i.test(u) ? parseInt(u.slice(4, 8), 16) : null;
+    }
+    const BLE_IGNORE_SERVICES = new Set([0x1800, 0x1801, 0x180a, 0x180f]);   // generic access/attribute, device info, battery
+    const BLE_IGNORE_CHARS = new Set([0x2a19, 0x2a05]);                      // battery level, service changed
+
+    function onBleValue() {
+      addLog('BLE remote pressed!');
+      handleTriggerEvent('BLE GATT Notification', 600);
+    }
+
+    async function subscribeBle(server) {
+      const services = await server.getPrimaryServices();
+      let count = 0;
+      for (const s of services) {
+        if (BLE_IGNORE_SERVICES.has(shortUuid(s.uuid))) continue;
+        try {
+          const chars = await s.getCharacteristics();
+          for (const ch of chars) {
+            if (BLE_IGNORE_CHARS.has(shortUuid(ch.uuid))) continue;
+            if (ch.properties.notify || ch.properties.indicate) {
+              await ch.startNotifications();
+              ch.addEventListener('characteristicvaluechanged', onBleValue);
+              count++;
+            }
+          }
+        } catch (e) { logErr('BLE service ' + s.uuid, e); }
+      }
+      addLog('Subscribed to ' + count + ' BLE characteristic(s)');
+      if (!count) showToast('Paired, but no button notifications found on this device.');
+    }
+
+    async function reconnectBle() {
+      if (!bleDevice || bleReconnectAttempts >= 5) {
+        addLog('BLE reconnect gave up.');
+        return;
+      }
+      bleReconnectAttempts++;
+      const delay = 1500 * bleReconnectAttempts;
+      addLog('BLE reconnect attempt ' + bleReconnectAttempts + ' in ' + Math.round(delay / 1000) + 's');
+      setTimeout(async () => {
+        try {
+          const server = await bleDevice.gatt.connect();
+          await subscribeBle(server);
+          bleReconnectAttempts = 0;
+          btModalBtn.classList.add('active');
+          btModalBtn.textContent = '⚡ ' + (bleDevice.name || 'BT Connected');
+          showToast('Bluetooth remote reconnected');
+        } catch (e) { logErr('BLE reconnect', e); reconnectBle(); }
+      }, delay);
+    }
+
+    scanBleBtn.addEventListener('click', async () => {
+      if (!navigator.bluetooth) {
+        showToast('Web Bluetooth not supported in this browser (use Chrome/Edge)');
+        return;
+      }
+      try {
+        addLog('Scanning for custom BLE GATT devices...');
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [
+            'battery_service', 0x180f, 0xffe0,
+            '0000ffe0-0000-1000-8000-00805f9b34fb',
+            '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
+          ]
+        });
+        bleDevice = device;
+        bleReconnectAttempts = 0;
+        addLog('Connected to ' + (device.name || 'BLE Device'));
+        device.addEventListener('gattserverdisconnected', () => {
+          addLog('BLE Device disconnected.');
+          btModalBtn.classList.remove('active');
+          btModalBtn.textContent = '⚡ BT';
+          reconnectBle();
+        });
+        const server = await device.gatt.connect();
+        btModalBtn.classList.add('active');
+        btModalBtn.textContent = '⚡ ' + (device.name || 'BT Connected');
+        await subscribeBle(server);
+        showToast('Connected to ' + (device.name || 'BLE Device') + '!');
+      } catch (err) { logErr('BLE error', err); }
+    });
+
+    // ------------------------------------------------------------------
+    // Recording a corner
+    // ------------------------------------------------------------------
+    function triggerAction() {
+      getAudioContext();
+      requestWakeLock();
 
       if (!isRecordingCorner) {
         isRecordingCorner = true;
-        livePreview = null;
-        beep(880, 0.13);
-        entryHeadingSnapshot = lastKnownHeading;
-        cornerStartTrackIdx = trackPoints.length > 0 ? trackPoints.length - 1 : null;
-        const latest = rollingBuffer.length ? rollingBuffer[rollingBuffer.length - 1] : null;
-        currentCornerPoints = latest && Date.now() - latest.timestamp < 3500 ? [latest] : [];
+        actionBtn.classList.add('recording');
+        btnLabel.textContent = 'REC...';
+        btnSubtext.textContent = 'Driving through bend (Click remote on exit)';
+        playBeep(880, 0.14);
+        lastPreviewTime = 0;
+
+        currentCornerPoints = rollingBuffer.length > 0 ? [rollingBuffer[rollingBuffer.length - 1]] : [];
+        const fresh = lastKnownHeading !== null && (Date.now() - lastHeadingTime) < 6000;
+        cornerEntryHeading = fresh ? lastKnownHeading : null;
       } else {
-        isRecordingCorner = false;
-        if (currentCornerPoints.length >= 2) {
-          const exitIdx = trackPoints.length > 0 ? trackPoints.length - 1 : null;
-          let linkDist = 0;
-          if (notes.length > 0) {
-            const prev = notes[notes.length - 1];
-            const pExit = prev.coords[prev.coords.length - 1];
-            if (pExit) linkDist = computeTrackDistance(prev.trackEndIndex, cornerStartTrackIdx, pExit, currentCornerPoints[0]);
-          }
-          const res = evaluateCorner(currentCornerPoints, entryHeadingSnapshot);
-          const prevAcc = notes.length > 0 ? notes[notes.length - 1].accumDist : 0;
-          const mid = currentCornerPoints[Math.floor(currentCornerPoints.length / 2)] || currentCornerPoints[0];
-          notes.push({
-            id: Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
-            dir: res.dir, shape: res.shape, grade: res.grade, modifier: res.modifier,
-            text: res.text, spoken: res.spoken, segmentLen: res.segmentLen,
-            distanceFromPrev: linkDist, accumDist: Math.round(prevAcc + linkDist + res.segmentLen),
-            radiusMeters: res.radiusMeters, deflectionDeg: res.deflectionDeg,
-            coords: [...currentCornerPoints], lat: mid.lat, lon: mid.lon,
-            trackStartIndex: cornerStartTrackIdx, trackEndIndex: exitIdx
-          });
-          totalStageDistance = notes[notes.length - 1].accumDist;
-          distanceSinceLastCorner = 0;
-          saveStage();
-          speakCall(res.spoken, false);
-          beep(520, 0.1);
-          setTimeout(() => beep(780, 0.16), 75);
+        stopRecordingUi();
+        if (currentCornerPoints.length >= 2 && processCapturedCorner(currentCornerPoints, cornerEntryHeading)) {
+          playExitChord();
         } else {
-          beep(210, 0.24, 'sawtooth');
-          showToast('Need at least 2 GPS fixes in corner. Drive further through bend.');
+          showToast('Not enough movement to read a corner. Keep moving through the bend.');
+          playBeep(200, 0.25, 'sawtooth');
         }
-        livePreview = null;
         currentCornerPoints = [];
-        cornerStartTrackIdx = null;
-        entryHeadingSnapshot = null;
       }
-      updateUI();
     }
 
+    function stopRecordingUi() {
+      isRecordingCorner = false;
+      actionBtn.classList.remove('recording');
+      btnLabel.textContent = 'START CORNER';
+      btnSubtext.textContent = 'Click Bluetooth remote or tap screen at turn-in';
+    }
+
+    actionBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      actionBtn.blur();
+      handleTriggerEvent('Screen Tap');
+    });
+
+    function processCapturedCorner(points, entryHeading) {
+      const res = evaluateCorner(points, entryHeading);
+      if (!res) return false;
+
+      const first = points[0];
+      const last = points[points.length - 1];
+      const mid = points[Math.floor(points.length / 2)] || first;
+
+      const note = {
+        id: newId(),
+        dir: res.dir,
+        grade: res.grade,
+        kind: res.kind,
+        modifier: res.modifier,
+        segmentLen: res.segmentLen,
+        odoStart: first.odo,
+        odoEnd: Math.max(last.odo, first.odo),
+        radiusMeters: res.radiusMeters,
+        deflectionDeg: res.deflectionDeg,
+        est: res.est,
+        lat: mid.lat,
+        lon: mid.lon,
+        ts: last.timestamp
+      };
+      applyFormat(note);
+      capturedNotes.push(note);
+      recomputeDistances();
+
+      speakCall(note.spoken, false);
+      activeEditId = null;
+      if (capturedNotes.length === 1) renderFeed();
+      else { prependFeedItem(note); updateFeedStats(); refreshOpenItems(); }
+      if (currentView === 'map') syncMap();
+      scheduleNotesSave();
+      return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Feed (event delegation + incremental updates)
+    // ------------------------------------------------------------------
+    function updateFeedStats() {
+      feedStats.textContent = capturedNotes.length + ' corners | ' + stageDistance() + 'm';
+    }
+
+    function buildFeedItem(note, index) {
+      const wrap = h('div', 'feed-item ' + note.dir);
+      wrap.dataset.id = note.id;
+
+      const main = h('div', 'feed-item-main');
+      const left = h('div', 'feed-left');
+      left.appendChild(h('span', 'feed-idx', '#' + (index + 1)));
+      left.appendChild(h('div', 'feed-call', note.text));
+
+      const meta = h('div', 'feed-meta');
+      meta.appendChild(h('div', 'feed-dist', '+' + note.accumDist + 'm'));
+      const lead = note.leadStraightDist > 15 ? note.leadStraightDist + 'm straight \u2192 ' : '';
+      meta.appendChild(h('div', null,
+        lead + note.segmentLen + 'm | R:' + (note.est ? '~' : '') + note.radiusMeters + 'm | ' + (note.deflectionDeg || 0) + '\u00b0'));
+      main.appendChild(left);
+      main.appendChild(meta);
+      wrap.appendChild(main);
+
+      if (activeEditId === note.id) {
+        const drawer = h('div', 'edit-drawer');
+        const tighter = previewStep(note, -1);
+        const faster = previewStep(note, 1);
+        const specs = [
+          ['Switch R/L', 'toggleDir', '', false],
+          ['\u2212 Tighter' + (tighter ? ' (' + tighter + ')' : ''), 'tighter', '', !tighter],
+          ['+ Faster' + (faster ? ' (' + faster + ')' : ''), 'wider', '', !faster],
+          ['Mod: ' + (note.modifier || 'none'), 'modifier', '', false],
+          ['\ud83d\udd0a Read Call', 'speak', '', false],
+          ['Show Map', 'map', 'map', false],
+          ['Done', 'close', '', false],
+          ['Delete Note', 'delete', 'danger', false]
+        ];
+        specs.forEach((s) => {
+          const b = h('button', 'edit-btn' + (s[2] ? ' ' + s[2] : ''), s[0]);
+          b.dataset.action = s[1];
+          b.disabled = s[3];
+          drawer.appendChild(b);
+        });
+        wrap.appendChild(drawer);
+      }
+      return wrap;
+    }
+
+    function renderFeed() {
+      updateFeedStats();
+      feedList.textContent = '';
+      if (capturedNotes.length === 0) {
+        const empty = h('div', 'feed-empty');
+        empty.appendChild(document.createTextNode('Ready for stage recce.'));
+        empty.appendChild(document.createElement('br'));
+        empty.appendChild(document.createTextNode('Click Bluetooth remote or tap button at corner entry & exit.'));
+        feedList.appendChild(empty);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (let i = capturedNotes.length - 1; i >= 0; i--) frag.appendChild(buildFeedItem(capturedNotes[i], i));
+      feedList.appendChild(frag);
+    }
+
+    function prependFeedItem(note) {
+      feedList.insertBefore(buildFeedItem(note, capturedNotes.length - 1), feedList.firstChild);
+      feedList.scrollTop = 0;
+    }
+
+    function nodeFor(id) {
+      if (!id) return null;
+      const kids = feedList.children;
+      for (let i = 0; i < kids.length; i++) if (kids[i].dataset && kids[i].dataset.id === id) return kids[i];
+      return null;
+    }
+
+    function refreshFeedItem(id) {
+      const node = nodeFor(id);
+      const idx = capturedNotes.findIndex(n => n.id === id);
+      if (!node || idx < 0) return;
+      feedList.replaceChild(buildFeedItem(capturedNotes[idx], idx), node);
+    }
+
+    // Distances of every row can shift after an edit elsewhere; keep visible rows honest without a full rebuild
+    function refreshOpenItems() { if (activeEditId) refreshFeedItem(activeEditId); }
+
+    feedList.addEventListener('click', (e) => {
+      const item = e.target.closest('.feed-item');
+      if (!item) return;
+      const id = item.dataset.id;
+      const btn = e.target.closest('[data-action]');
+      if (btn) { if (!btn.disabled) modifyNote(id, btn.dataset.action); return; }
+      if (e.target.closest('.feed-item-main')) {
+        const prev = activeEditId;
+        activeEditId = prev === id ? null : id;
+        refreshFeedItem(prev);
+        refreshFeedItem(id);
+      }
+    });
+
+    function modifyNote(id, action) {
+      const index = capturedNotes.findIndex(n => n.id === id);
+      if (index < 0) return;
+      const note = capturedNotes[index];
+
+      if (action === 'close') {
+        activeEditId = null;
+        refreshFeedItem(id);
+        return;
+      }
+      if (action === 'speak') { speakCall(note.spoken, true); return; }
+      if (action === 'map') { openMapView(id); return; }
+
+      if (action === 'delete') {
+        const removed = capturedNotes.splice(index, 1)[0];
+        recomputeDistances();
+        activeEditId = null;
+        renderFeed();
+        if (currentView === 'map') syncMap();
+        scheduleNotesSave();
+        showToast('Note deleted.', {
+          actionLabel: 'UNDO',
+          duration: 6000,
+          onAction: () => {
+            capturedNotes.splice(Math.min(index, capturedNotes.length), 0, removed);
+            recomputeDistances();
+            renderFeed();
+            if (currentView === 'map') syncMap();
+            scheduleNotesSave();
+          }
+        });
+        return;
+      }
+
+      if (action === 'tighter') stepNote(note, -1);
+      else if (action === 'wider') stepNote(note, 1);
+      else if (action === 'toggleDir') note.dir = note.dir === 'R' ? 'L' : 'R';
+      else if (action === 'modifier') note.modifier = MODIFIERS[(MODIFIERS.indexOf(note.modifier) + 1) % MODIFIERS.length];
+      else return;
+
+      applyFormat(note);
+      speakCall(note.spoken, true);
+      refreshFeedItem(id);
+      if (currentView === 'map') syncMap();
+      scheduleNotesSave();
+    }
+
+    // ------------------------------------------------------------------
+    // Map (incremental)
+    // ------------------------------------------------------------------
+    function ensureMap() {
+      if (map) return;
+      const start = lastFix ? [lastFix.lat, lastFix.lon] : [52.120, -4.078];
+      map = L.map('map-view', { zoomControl: true, attributionControl: false }).setView(start, 15);
+      L.control.attribution({ prefix: false }).addTo(map).addAttribution('&copy; OpenStreetMap contributors');
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, keepBuffer: 4 }).addTo(map);
+      routeLine = L.polyline([], { color: '#0052cc', weight: 5, opacity: 0.85, smoothFactor: 1.5 }).addTo(map);
+      map.on('dragstart', () => setFollow(false));
+    }
+
+    function setFollow(on) {
+      follow = on;
+      followBtn.classList.toggle('on', on);
+      if (on && map && lastFix) map.setView([lastFix.lat, lastFix.lon], Math.max(map.getZoom(), 16), { animate: false });
+    }
+    followBtn.addEventListener('click', () => setFollow(!follow));
+
+    function flagIcon(num) {
+      return L.divIcon({
+        className: 'custom-flag',
+        html: '<div style="position:relative; width:36px; height:40px; cursor:pointer;">' +
+                '<svg width="36" height="40" viewBox="0 0 36 40" fill="none">' +
+                  '<line x1="7" y1="2" x2="7" y2="38" stroke="#111" stroke-width="2.6" stroke-linecap="round"/>' +
+                  '<path d="M7 4 C15 1.5, 21 7.5, 33 3.5 C32 12, 32 16, 33 17.5 C21 21.5, 15 15.5, 7 19.5 Z" fill="#0052cc" stroke="#000" stroke-width="1.5"/>' +
+                '</svg>' +
+                '<span style="position:absolute; top:7px; left:9px; font-size:8px; font-weight:900; color:#fff; font-family:monospace;">' + esc(num) + '</span>' +
+              '</div>',
+        iconSize: [36, 40],
+        iconAnchor: [7, 38],
+        popupAnchor: [0, -34]
+      });
+    }
+
+    function popupHtml(n, num) {
+      return '<div class="popup-body">' +
+        '<div class="popup-top"><div class="popup-title">' + esc(n.text) + '</div>' +
+        '<button class="popup-close" aria-label="Close">&times;</button></div>' +
+        '<div class="popup-line">#' + num + ' ' + esc(n.dir) + ' | Seg: ' + esc(n.segmentLen) + 'm | Stage: ' + esc(n.accumDist) + 'm</div>' +
+        '<div class="popup-stats">' +
+          '<span>\ud83d\udcd0 Angle: <strong style="color:#1d4ed8;">' + esc(n.deflectionDeg || 0) + '&deg;</strong></span>' +
+          '<span>\u2b55 Radius: <strong style="color:#059669;">' + (n.est ? '~' : '') + esc(n.radiusMeters || 0) + 'm</strong></span>' +
+        '</div></div>';
+    }
+
+    function onPopupOpen(e) {
+      const el = e.popup.getElement();
+      const btn = el && el.querySelector('.popup-close');
+      if (btn) btn.addEventListener('click', () => map.closePopup());
+    }
+
+    function syncTrack() {
+      if (!map) return;
+      if (allStageTrackPoints.length === 0) {
+        routeLine.setLatLngs(capturedNotes.map(n => [n.lat, n.lon]));
+        trackDrawn = 0;
+        return;
+      }
+      if (trackDrawn === 0 || trackDrawn > allStageTrackPoints.length) {
+        routeLine.setLatLngs(allStageTrackPoints.map(p => [p.lat, p.lon]));
+        trackDrawn = allStageTrackPoints.length;
+        return;
+      }
+      for (; trackDrawn < allStageTrackPoints.length; trackDrawn++) {
+        const p = allStageTrackPoints[trackDrawn];
+        routeLine.addLatLng([p.lat, p.lon]);
+      }
+    }
+
+    function syncMarkers() {
+      const seen = new Set();
+      capturedNotes.forEach((n, idx) => {
+        seen.add(n.id);
+        const num = idx + 1;
+        const sig = [num, n.text, n.segmentLen, n.accumDist, n.deflectionDeg, n.radiusMeters, n.est].join('|');
+        let m = markers.get(n.id);
+        if (!m) {
+          m = L.marker([n.lat, n.lon], { icon: flagIcon(num) }).addTo(map);
+          m._num = num;
+          m._sig = '';
+          m.bindPopup('', { closeButton: false });
+          m.on('popupopen', onPopupOpen);
+          markers.set(n.id, m);
+        }
+        if (m._sig !== sig) {
+          if (m._num !== num) { m.setIcon(flagIcon(num)); m._num = num; }
+          m.setPopupContent(popupHtml(n, num));
+          m._sig = sig;
+        }
+      });
+      markers.forEach((m, id) => { if (!seen.has(id)) { m.remove(); markers.delete(id); } });
+    }
+
+    function syncMap() {
+      if (!map) return;
+      syncTrack();
+      syncMarkers();
+    }
+
+    function fitRoute() {
+      if (!map) return;
+      const pts = routeLine.getLatLngs();
+      if (pts.length > 1) map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+      else if (markers.size) map.fitBounds(L.latLngBounds(Array.from(markers.values()).map(m => m.getLatLng())), { padding: [60, 60], maxZoom: 17 });
+      else if (lastFix) map.setView([lastFix.lat, lastFix.lon], 16);
+    }
+
+    function focusNote(id) {
+      const n = capturedNotes.find(x => x.id === id);
+      const m = markers.get(id);
+      if (!n || !m) return;
+      setFollow(false);
+      map.setView([n.lat, n.lon], 17);
+      setTimeout(() => { if (m) m.openPopup(); }, 250);
+    }
+
+    function updatePosDot(pt) {
+      if (!map) return;
+      if (!posDot) {
+        posDot = L.circleMarker([pt.lat, pt.lon], { radius: 8, color: '#ffffff', weight: 3, fillColor: '#29b6f6', fillOpacity: 1 }).addTo(map);
+      } else {
+        posDot.setLatLng([pt.lat, pt.lon]);
+      }
+      if (follow && currentView === 'map') map.setView([pt.lat, pt.lon], map.getZoom(), { animate: false });
+    }
+
+    // ------------------------------------------------------------------
+    // GPS
+    // ------------------------------------------------------------------
     function startGPS() {
       if (!('geolocation' in navigator)) {
-        $('acc-lbl').textContent = 'GPS (N/A)';
-        $('gps-alert').style.display = 'block';
-        $('gps-alert').textContent = 'Geolocation is not supported by this browser.';
+        showToast('Geolocation is not supported by your device.');
+        accVal.textContent = 'NO GPS';
+        accVal.className = 'stat-val acc bad';
         return;
       }
-      navigator.geolocation.watchPosition((pos) => {
-        const acc = typeof pos.coords.accuracy === 'number' && pos.coords.accuracy > 0 ? Math.round(pos.coords.accuracy) : null;
-        const spd = typeof pos.coords.speed === 'number' && pos.coords.speed >= 0 ? pos.coords.speed : 0;
-        const alt = typeof pos.coords.altitude === 'number' ? pos.coords.altitude : null;
-        const ts = pos.timestamp || Date.now();
-        const pt = { lat: pos.coords.latitude, lon: pos.coords.longitude, timestamp: ts, speed: spd, accuracy: acc, altitude: alt };
-
-        $('gps-alert').style.display = 'none';
-        $('speed-val').textContent = speedUnit === 'mph' ? Math.round(spd * 2.23694) : Math.round(spd * 3.6);
-        if (acc == null) {
-          $('acc-lbl').textContent = 'GPS (Active)'; $('acc-val').textContent = '--'; $('acc-val').className = 'tele-val muted';
-        } else {
-          $('acc-lbl').textContent = acc <= 8 ? 'GPS (Strong)' : acc <= 20 ? 'GPS (Fair)' : 'GPS (Weak)';
-          $('acc-val').textContent = '±' + acc + 'm';
-          $('acc-val').className = 'tele-val ' + (acc <= 8 ? 'good' : acc <= 20 ? 'warn' : 'bad');
-        }
-
-        livePosition = pt;
-        $('center-gps-btn').style.display = 'inline-block';
-        if (map) {
-          if (!liveMarker) liveMarker = L.circleMarker([pt.lat, pt.lon], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#10b981', fillOpacity: 1 }).addTo(map);
-          else liveMarker.setLatLng([pt.lat, pt.lon]);
-          if (!hasAutoCentered && notes.length === 0) { map.setView([pt.lat, pt.lon], 16); hasAutoCentered = true; }
-        }
-
-        if (acc !== null && acc > 45) return;
-
-        if (rollingBuffer.length > 0 && haversine(rollingBuffer[rollingBuffer.length - 1], pt) > 1.0) {
-          lastKnownHeading = calculateBearing(rollingBuffer[rollingBuffer.length - 1], pt);
-        }
-        rollingBuffer.push(pt);
-        while (rollingBuffer.length > 0 && ts - rollingBuffer[0].timestamp > 2500) rollingBuffer.shift();
-
-        const lastT = trackPoints[trackPoints.length - 1];
-        if (!lastT || haversine(lastT, pt) >= 1.2) {
-          trackPoints.push(pt);
-          const now = Date.now();
-          if (now - lastPersistTime > 3000) { lastPersistTime = now; saveStage(); }
-        }
-
-        if (!isRecordingCorner && notes.length > 0) {
-          const prev = notes[notes.length - 1];
-          const pExit = prev.coords[prev.coords.length - 1];
-          if (pExit) distanceSinceLastCorner = computeTrackDistance(prev.trackEndIndex, trackPoints.length - 1, pExit, pt);
-          updateUI();
-        } else if (isRecordingCorner) {
-          currentCornerPoints.push(pt);
-          if (currentCornerPoints.length >= 2) {
-            livePreview = evaluateCorner(currentCornerPoints, entryHeadingSnapshot);
-            updateUI();
-          }
-        }
-      }, (err) => {
-        $('acc-lbl').textContent = 'GPS (Error)';
-        $('acc-val').textContent = 'ERR';
-        $('acc-val').className = 'tele-val bad';
-        $('gps-alert').style.display = 'block';
-        $('gps-alert').textContent = err.message || 'Location permission denied or unavailable.';
-      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+      stopGPS();
+      lastGpsRestart = Date.now();
+      gpsWatchId = navigator.geolocation.watchPosition(onFix, onGpsError, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
     }
 
-    function exportGpx() {
-      if (!notes.length && !trackPoints.length) { showToast('No stage data to export yet'); return; }
+    function stopGPS() {
+      if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
+    }
+
+    function onGpsError(err) {
+      console.warn('GPS Error:', err);
+      logErr('GPS', err);
+      if (err && err.code === 1) {
+        accVal.textContent = 'DENIED';
+        accVal.className = 'stat-val acc bad';
+        showToast('Location permission denied. Enable it in browser settings.');
+        stopGPS();
+        return;
+      }
+      accVal.textContent = 'NO FIX';
+      accVal.className = 'stat-val acc bad';
+      if (!gpsRestartTimer) {
+        gpsRestartTimer = setTimeout(() => { gpsRestartTimer = null; addLog('Restarting GPS after error'); startGPS(); }, 3000);
+      }
+    }
+
+    // Watchdog: if fixes dry up, say so and restart the watch
+    setInterval(() => {
+      if (!lastFixWall || gpsWatchId === null) return;
+      const age = Date.now() - lastFixWall;
+      if (age > 5000) { accVal.textContent = 'NO FIX'; accVal.className = 'stat-val acc bad'; }
+      if (age > 12000 && Date.now() - lastGpsRestart > 12000) { addLog('GPS stale, restarting'); startGPS(); }
+    }, 2000);
+
+    function onFix(pos) {
+      const c = pos.coords;
+      const ts = pos.timestamp || Date.now();
+      if (lastFix && ts === lastFix.timestamp) return;
+
+      const lat = c.latitude, lon = c.longitude;
+      const accuracy = Math.round(c.accuracy);
+      lastFixWall = Date.now();
+
+      let speed = (typeof c.speed === 'number' && isFinite(c.speed) && c.speed >= 0) ? c.speed : null;
+      if (speed === null) {
+        speed = 0;
+        if (lastFix) {
+          const dt = (ts - lastFix.timestamp) / 1000;
+          if (dt > 0) speed = haversine(lastFix, { lat, lon }) / dt;
+        }
+      }
+
+      const pt = { lat, lon, timestamp: ts, speed, accuracy, altitude: (typeof c.altitude === 'number' && isFinite(c.altitude)) ? c.altitude : null, odo: odo };
+      lastFix = pt;
+
+      accVal.textContent = '\u00b1' + accuracy + 'm';
+      accVal.className = 'stat-val acc ' + (accuracy <= 6 ? 'good' : accuracy <= 15 ? 'warn' : 'bad');
+      speedVal.textContent = displaySpeed(speed);
+      updatePosDot(pt);
+
+      // Poor fixes are shown but never used for notes, distance or the track
+      if (calibration.maxAccuracy > 0 && accuracy > calibration.maxAccuracy) {
+        if (Date.now() - lastPoorAccToast > 20000) {
+          lastPoorAccToast = Date.now();
+          showToast('GPS accuracy \u00b1' + accuracy + 'm: ignoring fixes until it improves');
+        }
+        return;
+      }
+
+      // Jitter-filtered odometer
+      if (!lastOdoPt) {
+        lastOdoPt = pt;
+      } else {
+        const d = haversine(lastOdoPt, pt);
+        if (d >= Math.max(2, Math.min(accuracy * 0.3, 6))) { odo += d; lastOdoPt = pt; }
+      }
+      pt.odo = odo;
+
+      // Heading with a real baseline (>= 5 m) and while actually moving
+      if (!headingAnchor) {
+        headingAnchor = pt;
+      } else {
+        const d = haversine(headingAnchor, pt);
+        if (d >= 5) {
+          if (speed >= 1.0) { lastKnownHeading = calculateBearing(headingAnchor, pt); lastHeadingTime = ts; }
+          headingAnchor = pt;
+        }
+      }
+
+      rollingBuffer.push(pt);
+      let drop = 0;
+      while (drop < rollingBuffer.length - 1 && ts - rollingBuffer[drop].timestamp > 2000) drop++;
+      if (drop) rollingBuffer.splice(0, drop);
+
+      // Whole-stage track, from the first usable fix, thinned at record time
+      if (!lastTrackPt || haversine(lastTrackPt, pt) >= TRACK_MIN_SPACING_M) {
+        allStageTrackPoints.push(pt);
+        lastTrackPt = pt;
+        trackDirty = true;
+        if (allStageTrackPoints.length > MAX_TRACK_POINTS) {
+          allStageTrackPoints = allStageTrackPoints.filter((_, i) => i % 2 === 0);
+          trackDrawn = 0;
+        }
+        if (map && currentView === 'map') syncTrack();
+      }
+
+      if (isRecordingCorner) {
+        currentCornerPoints.push(pt);
+        const now = Date.now();
+        if (currentCornerPoints.length >= 2 && now - lastPreviewTime > 800) {
+          lastPreviewTime = now;
+          const preview = evaluateCorner(currentCornerPoints, cornerEntryHeading);
+          if (preview) btnLabel.textContent = formatNote(preview).text;
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Reset / undo / resume
+    // ------------------------------------------------------------------
+    function shiftOdo(delta) {
+      odo += delta;
+      rollingBuffer.forEach(p => { p.odo += delta; });
+      currentCornerPoints.forEach(p => { if (p.odo !== undefined) p.odo += delta; });
+    }
+
+    function resetStage() {
+      if (isRecordingCorner) { stopRecordingUi(); currentCornerPoints = []; }
+      capturedNotes = [];
+      allStageTrackPoints = [];
+      lastTrackPt = null;
+      activeEditId = null;
+      // The stage restarts from where the car is now
+      odo = 0;
+      rollingBuffer.forEach(p => { p.odo = 0; });
+      lastOdoPt = rollingBuffer.length ? rollingBuffer[rollingBuffer.length - 1] : null;
+      trackDrawn = 0;
+      renderFeed();
+      if (map) syncMap();
+      notesDirty = true; trackDirty = true;
+      saveNotesNow();
+      saveTrackNow();
+    }
+
+    function restoreStage(snap, gapMeters) {
+      capturedNotes = snap.notes;
+      allStageTrackPoints = snap.track.concat(allStageTrackPoints);
+      shiftOdo(snap.odo + (gapMeters || 0));
+      lastTrackPt = allStageTrackPoints.length ? allStageTrackPoints[allStageTrackPoints.length - 1] : null;
+      trackDrawn = 0;
+      recomputeDistances();
+      activeEditId = null;
+      renderFeed();
+      if (map) syncMap();
+      notesDirty = true; trackDirty = true;
+      saveNotesNow();
+      saveTrackNow();
+    }
+
+    clearBtn.addEventListener('click', () => {
+      if (!capturedNotes.length && !allStageTrackPoints.length) return;
+      const snap = { notes: capturedNotes, track: allStageTrackPoints, odo: odo };
+      resetStage();
+      showToast('Stage cleared.', {
+        actionLabel: 'UNDO',
+        duration: 8000,
+        onAction: () => { restoreStage(snap, 0); showToast('Stage restored.'); }
+      });
+    });
+
+    function checkResume() {
+      const notes = storage.get(STORE.notes);
+      const track = storage.get(STORE.track);
+      const meta = storage.get(STORE.meta) || {};
+      const nNotes = Array.isArray(notes) ? notes.length : 0;
+      const nTrack = Array.isArray(track) ? track.length : 0;
+      if (nNotes === 0 && nTrack < 10) { persistenceEnabled = true; return; }
+
+      resumeData = { notes: Array.isArray(notes) ? notes : [], track: Array.isArray(track) ? track : [], odo: num(meta.odo), savedAt: meta.savedAt };
+      const when = resumeData.savedAt ? new Date(resumeData.savedAt).toLocaleString() : 'unknown time';
+      const sum = $('resume-summary');
+      sum.textContent = '';
+      sum.appendChild(document.createTextNode(nNotes + ' corners, ' + Math.round(resumeData.odo) + ' m driven, saved ' + when + '.'));
+      sum.appendChild(document.createElement('br'));
+      sum.appendChild(document.createTextNode('Resume to carry on adding notes, or discard to start a new stage from your current position.'));
+      openModal(resumeModal);
+    }
+
+    $('resume-yes-btn').addEventListener('click', () => {
+      const d = resumeData;
+      resumeData = null;
+      closeModal(resumeModal);
+      if (!d) { persistenceEnabled = true; return; }
+      const notes = d.notes.map(normalizeNote).filter(Boolean);
+      const track = d.track.filter(a => Array.isArray(a) && isFinite(a[0]) && isFinite(a[1])).map(a => ({
+        lat: a[0], lon: a[1], timestamp: a[2] || 0, speed: a[3] || 0, altitude: a[4] === null || a[4] === undefined ? null : a[4], accuracy: 0, odo: 0
+      }));
+      let gap = 0;
+      if (track.length && lastFix) {
+        const g = haversine(track[track.length - 1], lastFix);
+        if (g < 3000) gap = g;
+      }
+      persistenceEnabled = true;
+      restoreStage({ notes: notes, track: track, odo: d.odo }, gap);
+      showToast('Resumed ' + notes.length + ' corners.');
+    });
+
+    $('resume-no-btn').addEventListener('click', () => {
+      resumeData = null;
+      closeModal(resumeModal);
+      storage.remove(STORE.notes);
+      storage.remove(STORE.track);
+      storage.remove(STORE.meta);
+      persistenceEnabled = true;
+      resetStage();
+    });
+
+    // ------------------------------------------------------------------
+    // Calibration modal
+    // ------------------------------------------------------------------
+    const SETTINGS_SCHEMA = [
+      { key: 'hairpinAngleMin', label: 'Hairpin: min angle (\u00b0)', min: 60, max: 180, step: 1 },
+      { key: 'hairpinRadiusMax', label: 'Hairpin: max radius (m)', min: 3, max: 60, step: 1 },
+      { key: 'grade1RadiusMax', label: 'Grade 1: up to radius (m)', min: 5, max: 400, step: 1 },
+      { key: 'grade2RadiusMax', label: 'Grade 2: up to radius (m)', min: 5, max: 400, step: 1 },
+      { key: 'grade3RadiusMax', label: 'Grade 3: up to radius (m)', min: 5, max: 600, step: 1 },
+      { key: 'grade4RadiusMax', label: 'Grade 4: up to radius (m)', min: 5, max: 800, step: 1 },
+      { key: 'grade5RadiusMax', label: 'Grade 5: up to radius (m)', min: 5, max: 1000, step: 1 },
+      { key: 'tightenRatioThreshold', label: 'TIGHTENS: exit/entry radius \u2264', min: 0.2, max: 0.95, step: 0.05 },
+      { key: 'opensRatioThreshold', label: 'OPENS: exit/entry radius \u2265', min: 1.05, max: 4, step: 0.05 },
+      { key: 'chordStepMeters', label: 'GPS point spacing (m)', min: 2, max: 12, step: 1 },
+      { key: 'maxAccuracy', label: 'Ignore fixes worse than (m, 0 = off)', min: 0, max: 100, step: 1 },
+      { key: 'speechRate', label: 'Voice speed', min: 0.6, max: 2, step: 0.1 }
+    ];
+
+    function buildSettingsForm() {
+      const grid = $('settings-grid');
+      grid.textContent = '';
+      SETTINGS_SCHEMA.forEach((f) => {
+        const label = h('label', null, f.label);
+        label.setAttribute('for', 'set-' + f.key);
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.id = 'set-' + f.key;
+        input.min = f.min; input.max = f.max; input.step = f.step;
+        input.inputMode = 'decimal';
+        input.value = calibration[f.key];
+        grid.appendChild(label);
+        grid.appendChild(input);
+      });
+      $('set-voice').checked = !!calibration.voiceEnabled;
+    }
+
+    modeBadge.addEventListener('click', () => { buildSettingsForm(); openModal(settingsModal); });
+    modeBadge.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); buildSettingsForm(); openModal(settingsModal); }
+    });
+    $('close-settings-btn').addEventListener('click', () => closeModal(settingsModal));
+    settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeModal(settingsModal); });
+
+    $('save-settings-btn').addEventListener('click', () => {
+      const vals = {};
+      for (const f of SETTINGS_SCHEMA) {
+        const v = parseFloat($('set-' + f.key).value);
+        if (!isFinite(v) || v < f.min || v > f.max) { showToast(f.label + ': enter a value from ' + f.min + ' to ' + f.max); return; }
+        vals[f.key] = v;
+      }
+      if (!(vals.grade1RadiusMax < vals.grade2RadiusMax && vals.grade2RadiusMax < vals.grade3RadiusMax &&
+            vals.grade3RadiusMax < vals.grade4RadiusMax && vals.grade4RadiusMax < vals.grade5RadiusMax)) {
+        showToast('Grade radii must increase from grade 1 up to grade 5');
+        return;
+      }
+      vals.voiceEnabled = $('set-voice').checked;
+      Object.assign(calibration, vals);
+      savePrefs();
+      closeModal(settingsModal);
+      showToast('Calibration saved. Applies to new corners.');
+    });
+
+    $('reset-settings-btn').addEventListener('click', () => {
+      Object.assign(calibration, DEFAULT_CAL);
+      savePrefs();
+      buildSettingsForm();
+      showToast('Calibration reset to defaults');
+    });
+
+    // ------------------------------------------------------------------
+    // Export
+    // ------------------------------------------------------------------
+    function escapeXml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    }
+
+    function downloadBlob(content, type, filename) {
+      const blob = new Blob([content], { type: type });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    exportGpxBtn.addEventListener('click', () => {
+      if (!capturedNotes.length) { showToast('No stage data to export yet.'); return; }
       const now = new Date().toISOString();
-      const safeName = stageName.trim() || 'Recce Stage';
+
       let wpts = '';
-      notes.forEach((n, idx) => {
-        const num = idx + 1;
-        const cmt = '#' + num + ' ' + n.dir + ' | ' + (idx > 0 ? 'From prev: ' + n.distanceFromPrev + 'm | ' : '') + 'Seg: ' + n.segmentLen + 'm | Stage: ' + n.accumDist + 'm | Angle: ' + n.deflectionDeg + 'deg | Radius: ' + n.radiusMeters + 'm';
-        wpts += '  <wpt lat="' + n.lat.toFixed(7) + '" lon="' + n.lon.toFixed(7) + '">\n    <name>' + escapeXml(n.text) + '</name>\n    <cmt>' + escapeXml(cmt) + '</cmt>\n    <sym>Flag, Blue</sym>\n    <extensions>\n      <recce:cornerIndex>' + num + '</recce:cornerIndex>\n      <recce:cornerCall>' + escapeXml(n.text) + '</recce:cornerCall>\n      <recce:distanceFromPrevMeters>' + n.distanceFromPrev + '</recce:distanceFromPrevMeters>\n      <recce:segmentLengthMeters>' + n.segmentLen + '</recce:segmentLengthMeters>\n      <recce:stageDistanceMeters>' + n.accumDist + '</recce:stageDistanceMeters>\n      <recce:radiusMeters>' + n.radiusMeters + '</recce:radiusMeters>\n      <recce:cornerAngleDeg>' + n.deflectionDeg + '</recce:cornerAngleDeg>\n    </extensions>\n  </wpt>\n';
+      capturedNotes.forEach((n, i) => {
+        const cmt = '#' + (i + 1) + ' ' + n.dir + ' | Seg: ' + n.segmentLen + 'm | Stage: ' + n.accumDist + 'm | Angle: ' + (n.deflectionDeg || 0) + 'deg | Radius: ' + (n.radiusMeters || 0) + 'm';
+        wpts +=
+          '  <wpt lat="' + n.lat.toFixed(7) + '" lon="' + n.lon.toFixed(7) + '">\n' +
+          '    <name>' + escapeXml(n.text) + '</name>\n' +
+          '    <cmt>' + escapeXml(cmt) + '</cmt>\n' +
+          '    <desc>' + escapeXml(n.text + ' - ' + cmt) + '</desc>\n' +
+          '    <sym>Flag, Blue</sym>\n' +
+          '    <extensions>\n' +
+          '      <cornerCall>' + escapeXml(n.text) + '</cornerCall>\n' +
+          '      <cornerAngleDeg>' + (n.deflectionDeg || 0) + '</cornerAngleDeg>\n' +
+          '      <radiusMeters>' + (n.radiusMeters || 0) + '</radiusMeters>\n' +
+          '      <segmentLengthMeters>' + n.segmentLen + '</segmentLengthMeters>\n' +
+          '      <straightBeforeMeters>' + n.leadStraightDist + '</straightBeforeMeters>\n' +
+          '      <stageDistanceMeters>' + n.accumDist + '</stageDistanceMeters>\n' +
+          '    </extensions>\n' +
+          '  </wpt>\n';
       });
-      const pts = trackPoints.length > 0 ? trackPoints : notes.flatMap((n) => n.coords || []);
+
       let trk = '';
-      pts.forEach((p) => {
-        trk += '      <trkpt lat="' + p.lat.toFixed(7) + '" lon="' + p.lon.toFixed(7) + '">\n' + (p.altitude != null ? '        <ele>' + p.altitude.toFixed(1) + '</ele>\n' : '') + '        <time>' + new Date(p.timestamp || Date.now()).toISOString() + '</time>\n        <extensions><recce:speedMps>' + (p.speed || 0).toFixed(2) + '</recce:speedMps></extensions>\n      </trkpt>\n';
+      allStageTrackPoints.forEach((p) => {
+        trk += '      <trkpt lat="' + p.lat.toFixed(7) + '" lon="' + p.lon.toFixed(7) + '">\n' +
+          (p.altitude !== null && p.altitude !== undefined ? '        <ele>' + Math.round(p.altitude) + '</ele>\n' : '') +
+          '        <time>' + (p.timestamp ? new Date(p.timestamp).toISOString() : now) + '</time>\n' +
+          '        <speed>' + (p.speed || 0).toFixed(2) + '</speed>\n' +
+          '      </trkpt>\n';
       });
-      const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Live Recce Logger Pro" xmlns="http://www.topografix.com/GPX/1/1" xmlns:recce="https://livereccelogger.local/gpx/1">\n  <metadata><name>' + escapeXml(safeName) + '</name><time>' + now + '</time></metadata>\n' + wpts + '  <trk><name>' + escapeXml(safeName) + ' Route</name><trkseg>\n' + trk + '    </trkseg></trk>\n</gpx>';
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml;charset=utf-8' }));
-      a.download = safeName.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now() + '.gpx';
-      a.click();
-      showToast('GPX stage route downloaded');
-    }
+      if (!trk) {
+        capturedNotes.forEach((n) => { trk += '      <trkpt lat="' + n.lat.toFixed(7) + '" lon="' + n.lon.toFixed(7) + '"></trkpt>\n'; });
+      }
 
-    function exportCsv() {
-      if (!notes.length) { showToast('No pace notes captured yet'); return; }
-      const safeName = stageName.trim() || 'Recce Stage';
-      let csv = 'Index,Direction,Shape,Grade,Modifier,Note Call,Distance Between Corners (m),Corner Length (m),Cumulative Distance (m),Radius (m),Deflection (deg),Lat,Lon\n';
-      notes.forEach((n, i) => {
-        csv += [i + 1, n.dir, n.shape, n.grade, n.modifier || '', '"' + n.text.replace(/"/g, '""') + '"', n.distanceFromPrev, n.segmentLen, n.accumDist, n.radiusMeters, n.deflectionDeg, n.lat.toFixed(7), n.lon.toFixed(7)].join(',') + '\n';
+      const gpx =
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<gpx version="1.1" creator="Live Recce Pace Logger Pro" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+        '  <metadata>\n    <name>Recce Stage Track</name>\n    <time>' + now + '</time>\n  </metadata>\n' +
+        wpts +
+        '  <trk>\n    <name>Recce Stage Route</name>\n    <trkseg>\n' + trk + '    </trkseg>\n  </trk>\n' +
+        '</gpx>';
+
+      downloadBlob(gpx, 'application/gpx+xml;charset=utf-8', 'recce_stage_' + Date.now() + '.gpx');
+      showToast('GPX route downloaded successfully!');
+    });
+
+    exportCsvBtn.addEventListener('click', () => {
+      if (!capturedNotes.length) { showToast('No pace notes captured yet.'); return; }
+      let csv = 'Index,Type,Note Call,Segment Length (m),Cumulative Distance (m),Radius (m),Deflection (deg),Straight Before (m),Latitude,Longitude\n';
+      capturedNotes.forEach((n, i) => {
+        csv += (i + 1) + ',' + n.type + ',"' + n.text.replace(/"/g, '""') + '",' + n.segmentLen + ',' + n.accumDist + ',' +
+               (n.radiusMeters || '') + ',' + (n.deflectionDeg || '') + ',' + n.leadStraightDist + ',' + n.lat.toFixed(7) + ',' + n.lon.toFixed(7) + '\n';
       });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-      a.download = safeName.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_pacenotes_' + Date.now() + '.csv';
-      a.click();
-      showToast('CSV pace notes downloaded');
-    }
-
-    function handleClear() {
-      if (!notes.length && !trackPoints.length && !isRecordingCorner) return;
-      if (!confirmClear) {
-        confirmClear = true;
-        $('clear-btn-mobile').textContent = 'Confirm?';
-        $('clear-btn-desktop').textContent = 'Click again to confirm';
-        clearTimer = setTimeout(() => {
-          confirmClear = false;
-          $('clear-btn-mobile').textContent = 'Clear';
-          $('clear-btn-desktop').textContent = 'Clear Stage';
-        }, 3200);
-        return;
-      }
-      confirmClear = false;
-      clearTimeout(clearTimer);
-      $('clear-btn-mobile').textContent = 'Clear';
-      $('clear-btn-desktop').textContent = 'Clear Stage';
-      isRecordingCorner = false; currentCornerPoints = []; notes = []; trackPoints = [];
-      totalStageDistance = 0; distanceSinceLastCorner = 0; expandedId = null;
-      localStorage.removeItem(STORAGE_KEY);
-      updateUI();
-      showToast('Stage cleared');
-    }
-
-    $('tab-notes').addEventListener('click', () => setMobileTab('feed'));
-    $('tab-map').addEventListener('click', () => setMobileTab('map'));
-    $('order-stage').addEventListener('click', () => { feedOrder = 'stage'; $('order-stage').classList.add('active'); $('order-latest').classList.remove('active'); saveStage(); renderFeed(); });
-    $('order-latest').addEventListener('click', () => { feedOrder = 'latest'; $('order-latest').classList.add('active'); $('order-stage').classList.remove('active'); saveStage(); renderFeed(); });
-    $('speed-toggle').addEventListener('click', () => { speedUnit = speedUnit === 'mph' ? 'kmh' : 'mph'; $('speed-lbl').textContent = 'Speed (' + speedUnit.toUpperCase() + ')'; saveStage(); });
-    $('action-btn').addEventListener('click', () => triggerAction('Screen Tap'));
-    $('action-btn-map').addEventListener('click', () => triggerAction('Map Screen Tap'));
-    $('gpx-btn-mobile').addEventListener('click', exportGpx);
-    $('gpx-btn-desktop').addEventListener('click', exportGpx);
-    $('csv-btn-mobile').addEventListener('click', exportCsv);
-    $('csv-btn-desktop').addEventListener('click', exportCsv);
-    $('clear-btn-mobile').addEventListener('click', handleClear);
-    $('clear-btn-desktop').addEventListener('click', handleClear);
-    ['stage-name-desktop', 'stage-name-mobile'].forEach((id) => {
-      $(id).addEventListener('input', (e) => { stageName = e.target.value; $('stage-name-desktop').value = stageName; $('stage-name-mobile').value = stageName; saveStage(); });
-    });
-    ['voice-toggle-desktop', 'voice-toggle-mobile'].forEach((id) => {
-      $(id).addEventListener('click', () => { voiceEnabled = !voiceEnabled; saveStage(); updateUI(); });
-    });
-    $('toggle-links-map').addEventListener('click', () => { showLinkLabels = !showLinkLabels; $('toggle-links-map').classList.toggle('on', showLinkLabels); updateMap(); });
-    $('fit-stage-btn').addEventListener('click', () => { if (map && trackPolyline) map.fitBounds(trackPolyline.getBounds(), { padding: [40, 40] }); });
-    $('center-gps-btn').addEventListener('click', () => { if (map && livePosition) map.setView([livePosition.lat, livePosition.lon], 17); });
-
-    $('bt-open-btn').addEventListener('click', () => $('bt-modal').classList.add('open'));
-    $('bt-close-btn').addEventListener('click', () => $('bt-modal').classList.remove('open'));
-    $('bt-modal').addEventListener('click', (e) => { if (e.target === $('bt-modal')) $('bt-modal').classList.remove('open'); });
-
-    $('keeper-btn').addEventListener('click', async () => {
-      if (keeperActive && silentAudio) {
-        silentAudio.pause(); keeperActive = false;
-        $('keeper-btn').textContent = 'Enable Mobile Remote Keeper';
-        $('keeper-btn').style.background = '#10b981';
-        return;
-      }
-      try {
-        if (!silentAudio) {
-          silentAudio = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAA==');
-          silentAudio.loop = true; silentAudio.volume = 0.01;
-          silentAudio.setAttribute('playsinline', 'true');
-        }
-        await silentAudio.play();
-        keeperActive = true;
-        $('keeper-btn').textContent = 'Stop Mobile Remote Keeper';
-        $('keeper-btn').style.background = '#fcd34d';
-        $('bt-open-btn').classList.add('active');
-        showToast('Remote keeper active');
-      } catch (e) { showToast('Audio keeper blocked by browser'); }
+      downloadBlob(csv, 'text/csv;charset=utf-8;', 'recce_pace_notes_' + Date.now() + '.csv');
+      showToast('CSV downloaded successfully!');
     });
 
-    $('ble-btn').addEventListener('click', async () => {
-      if (!navigator.bluetooth) { showToast('Web Bluetooth requires Chrome/Edge over HTTPS'); return; }
-      try {
-        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
-        const dev = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: ['battery_service', 0x180f, 0xffe0, '0000ffe0-0000-1000-8000-00805f9b34fb', '6e400001-b5a3-f393-e0a9-e50e24dcca9e']
-        });
-        bleDevice = dev;
-        const server = await dev.gatt.connect();
-        $('bt-open-btn').classList.add('active');
-        $('bt-open-btn').textContent = dev.name || 'BLE';
-        dev.addEventListener('gattserverdisconnected', () => { $('bt-open-btn').classList.remove('active'); $('bt-open-btn').textContent = 'Remote'; });
-        const services = await server.getPrimaryServices();
-        for (const s of services) {
-          try {
-            for (const ch of await s.getCharacteristics()) {
-              if (ch.properties.notify || ch.properties.indicate) {
-                await ch.startNotifications();
-                ch.addEventListener('characteristicvaluechanged', () => triggerAction('BLE GATT'));
-              }
-            }
-          } catch (e) {}
-        }
-        showToast('Connected to ' + (dev.name || 'BLE Remote'));
-      } catch (e) { addLog('BLE: ' + e.message); }
-    });
-
-    window.addEventListener('keydown', (e) => {
-      if (e.repeat) return;
-      const t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-      if (e.code === 'Space' || e.code === 'Enter' || e.key === 'MediaPlayPause' || e.key === 'MediaTrackNext' || e.key === 'MediaTrackPrevious' || e.key === 'VolumeUp' || e.key === 'VolumeDown' || e.key === 'r' || e.key === 'R') {
-        e.preventDefault(); e.stopPropagation();
-        triggerAction('Key: ' + (e.code || e.key));
-      }
-    }, { capture: true });
-
-    window.addEventListener('resize', () => {
-      if (window.innerWidth >= 1024 && !map) { initMap(); updateMap(); }
-    });
-
-    if ('mediaSession' in navigator) {
-      try {
-        ['play', 'pause', 'previoustrack', 'nexttrack'].forEach((a) => navigator.mediaSession.setActionHandler(a, () => triggerAction('Media: ' + a)));
-      } catch (e) {}
-    }
-
-    loadStage();
-    if (window.innerWidth >= 1024) initMap();
-    if (feedOrder === 'latest') { $('order-latest').classList.add('active'); $('order-stage').classList.remove('active'); }
-    $('speed-lbl').textContent = 'Speed (' + speedUnit.toUpperCase() + ')';
-    updateUI();
+    // ------------------------------------------------------------------
+    // Boot
+    // ------------------------------------------------------------------
+    loadPrefs();
+    renderFeed();
+    checkResume();
     startGPS();
+
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker.register('sw.js').catch((e) => logErr('service worker', e));
+    }
+  })();
   </script>
 </body>
 </html>
